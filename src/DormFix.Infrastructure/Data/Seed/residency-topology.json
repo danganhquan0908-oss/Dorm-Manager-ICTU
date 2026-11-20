@@ -1,0 +1,980 @@
+{
+  "approved": true,
+  "approvedBy": "Warden Nguyễn Văn An",
+  "approvedAt": "2026-11-19T15:30:07Z",
+  "buildings": [
+    {
+      "code": "A1",
+      "name": "Tòa A1 (Ký túc xá Nam - Nữ)",
+      "area": "South",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "P1",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P2",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P3",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P4",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P5",
+          "floor": 1,
+          "capacity": 2
+        },
+        {
+          "roomNumber": "P6",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P7",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P8",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P9",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P10",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P11",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P12",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P13",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P14",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P15",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P16",
+          "floor": 3,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P17",
+          "floor": 3,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P18",
+          "floor": 3,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A2",
+      "name": "Tòa A2 (Ký túc xá Nữ)",
+      "area": "South",
+      "designatedGender": "Female",
+      "rooms": [
+        {
+          "roomNumber": "P19",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P20",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P21",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P22",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P23",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P24",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P25",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P26",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P27",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P28",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P29",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P30",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P31",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P32",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P33",
+          "floor": 3,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P34",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P35",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P36",
+          "floor": 3,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A3",
+      "name": "Tòa A3 (Ký túc xá Nữ)",
+      "area": "South",
+      "designatedGender": "Female",
+      "rooms": [
+        {
+          "roomNumber": "TH",
+          "floor": 0,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P37",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P38",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P39",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P40",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P41",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P42",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P43",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P44",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P45",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P46",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P47",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P48",
+          "floor": 2,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A4",
+      "name": "Tòa A4 (Ký túc xá Nam - Nữ)",
+      "area": "South",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "TH1A4",
+          "floor": 0,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "TH2A4",
+          "floor": 0,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "TH",
+          "floor": 0,
+          "capacity": 3
+        },
+        {
+          "roomNumber": "P49",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P50",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P51",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P52",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P53",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P54",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P55",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P56",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P57",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P58",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P59",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P60",
+          "floor": 2,
+          "capacity": 4
+        }
+      ]
+    },
+    {
+      "code": "A5",
+      "name": "Tòa A5 (Ký túc xá Nam - Nữ)",
+      "area": "South",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "THA5",
+          "floor": 0,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P61",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P62",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P63",
+          "floor": 1,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P64",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P65",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P66",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P67",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P68",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P69",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P70",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P71",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P72",
+          "floor": 2,
+          "capacity": 5
+        }
+      ]
+    },
+    {
+      "code": "A6",
+      "name": "Tòa A6 (Ký túc xá Nam - Nữ)",
+      "area": "South",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "TH1A6",
+          "floor": 0,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "TH2",
+          "floor": 0,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "TH",
+          "floor": 0,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P73",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P74",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P75",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P76",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P77",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P78",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P79",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P80",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P81",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P82",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P83",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P84",
+          "floor": 2,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A7",
+      "name": "Tòa A7 (Ký túc xá Nam - Nữ)",
+      "area": "North",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "TH",
+          "floor": 0,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P85",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P86",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P87",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P90",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P91",
+          "floor": 1,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P92",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P93",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P98",
+          "floor": 2,
+          "capacity": 3
+        },
+        {
+          "roomNumber": "P99",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P102",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P104",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P105",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P109",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P110",
+          "floor": 3,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P112",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P113",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P114",
+          "floor": 3,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A8",
+      "name": "Tòa A8 (Ký túc xá Nam)",
+      "area": "North",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "P150",
+          "floor": 1,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P151",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P152",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P153",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P154",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P155",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P156",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P157",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P158",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P159",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P160",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P161",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P162",
+          "floor": 3,
+          "capacity": 7
+        }
+      ]
+    },
+    {
+      "code": "A9",
+      "name": "Tòa A9 (Ký túc xá Nam)",
+      "area": "North",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "P163",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P164",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P165",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P166",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P167",
+          "floor": 1,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P168",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P169",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P170",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P171",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P172",
+          "floor": 2,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P173",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P174",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P175",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P176",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P177",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P178",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P179",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P180",
+          "floor": 3,
+          "capacity": 6
+        }
+      ]
+    },
+    {
+      "code": "A10",
+      "name": "Tòa A10 (Ký túc xá Nam)",
+      "area": "North",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "P181",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P182",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P183",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P184",
+          "floor": 1,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P185",
+          "floor": 1,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P186",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P187",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P188",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P189",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P190",
+          "floor": 2,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P191",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P192",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P193",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P194",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P195",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P196",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P197",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P198",
+          "floor": 3,
+          "capacity": 8
+        }
+      ]
+    },
+    {
+      "code": "A11",
+      "name": "Tòa A11 (Ký túc xá Nam)",
+      "area": "North",
+      "designatedGender": "Male",
+      "rooms": [
+        {
+          "roomNumber": "P199",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P200",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P201",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P202",
+          "floor": 1,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P203",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P204",
+          "floor": 1,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P205",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P206",
+          "floor": 2,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P207",
+          "floor": 2,
+          "capacity": 4
+        },
+        {
+          "roomNumber": "P208",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P209",
+          "floor": 2,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P210",
+          "floor": 2,
+          "capacity": 8
+        },
+        {
+          "roomNumber": "P211",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P212",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P213",
+          "floor": 3,
+          "capacity": 7
+        },
+        {
+          "roomNumber": "P214",
+          "floor": 3,
+          "capacity": 6
+        },
+        {
+          "roomNumber": "P215",
+          "floor": 3,
+          "capacity": 5
+        },
+        {
+          "roomNumber": "P216",
+          "floor": 3,
+          "capacity": 6
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+@DormFix.Api_HostAddress = http://localhost:5244
+
+GET {{DormFix.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

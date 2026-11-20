@@ -1,0 +1,43 @@
+# Dependencies & Node
+node_modules/
+playwright-report/
+test-results/
+
+# .NET Build & Test Artifacts
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+**/.vs/
+*.user
+*.suo
+*.log
+*.binlog
+
+# Python cache
+**/__pycache__/
+*.pyc
+
+# Runtime & Local Data
+.aspnet-keys/
+**/.aspnet-keys/
+database/
+*.db
+*.db-shm
+*.db-wal
+src/DormFix.Api/App_Data/
+src/DormFix.Api/dormfix_fallback.db*
+
+# Internal Documents, PRDs & Spec/BMAD Workflow Files
+.agents/
+.specify/
+spec-kit-main/
+specs/
+src/DormFix.Api/wwwroot/specs/
+_bmad/
+_bmad-output/
+AGENTS.md
+PRD*.md
+Quản Lý KTX.md
+DS TẠM TRÚ.xlsx
+

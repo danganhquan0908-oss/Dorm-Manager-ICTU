@@ -1,0 +1,28 @@
+<Project DefaultTargets="Build">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectToBuild Include="$(MSBuildThisFileDirectory)DormFix.Domain\DormFix.Domain.csproj" />
+    <ProjectToBuild Include="$(MSBuildThisFileDirectory)DormFix.Application\DormFix.Application.csproj" />
+    <ProjectToBuild Include="$(MSBuildThisFileDirectory)DormFix.Infrastructure\DormFix.Infrastructure.csproj" />
+    <ProjectToBuild Include="$(MSBuildThisFileDirectory)DormFix.Api\DormFix.Api.csproj" />
+  </ItemGroup>
+
+  <Target Name="Restore">
+    <MSBuild Projects="@(ProjectToBuild)" Targets="Restore" />
+  </Target>
+
+  <Target Name="Build">
+    <MSBuild Projects="@(ProjectToBuild)" Targets="Build" Properties="Configuration=$(Configuration)" />
+  </Target>
+
+  <Target Name="Rebuild">
+    <MSBuild Projects="@(ProjectToBuild)" Targets="Rebuild" Properties="Configuration=$(Configuration)" />
+  </Target>
+
+  <Target Name="Clean">
+    <MSBuild Projects="@(ProjectToBuild)" Targets="Clean" Properties="Configuration=$(Configuration)" />
+  </Target>
+</Project>

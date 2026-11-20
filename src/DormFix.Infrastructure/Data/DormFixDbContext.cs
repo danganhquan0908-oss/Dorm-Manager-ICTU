@@ -1,0 +1,113 @@
+using DormFix.Application.Interfaces;
+using DormFix.Domain.Entities;
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace DormFix.Infrastructure.Data;
+
+/// <summary>
+/// Entity Framework Core database context implementing IDormFixDbContext.
+/// </summary>
+public class DormFixDbContext : DbContext, IDormFixDbContext
+{
+    public DormFixDbContext(DbContextOptions<DormFixDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<Building> Buildings => Set<Building>();
+    public DbSet<Room> Rooms => Set<Room>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
+    public DbSet<TriageKeyword> TriageKeywords => Set<TriageKeyword>();
+    public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
+    public DbSet<ReportAttachment> ReportAttachments => Set<ReportAttachment>();
+    public DbSet<ReportStatusLog> ReportStatusLogs => Set<ReportStatusLog>();
+    public DbSet<RoomAssignment> RoomAssignments => Set<RoomAssignment>();
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<ParkingContract> ParkingContracts => Set<ParkingContract>();
+    public DbSet<ResidentImportAudit> ResidentImportAudits => Set<ResidentImportAudit>();
+    public DbSet<SosAlert> SosAlerts => Set<SosAlert>();
+
+    // IDormFixDbContext explicit interface properties
+    IQueryable<Building> IDormFixDbContext.Buildings => Buildings;
+    IQueryable<Room> IDormFixDbContext.Rooms => Rooms;
+    IQueryable<User> IDormFixDbContext.Users => Users;
+    IQueryable<EquipmentCategory> IDormFixDbContext.EquipmentCategories => EquipmentCategories;
+    IQueryable<TriageKeyword> IDormFixDbContext.TriageKeywords => TriageKeywords;
+    IQueryable<IncidentReport> IDormFixDbContext.IncidentReports => IncidentReports;
+    IQueryable<ReportAttachment> IDormFixDbContext.ReportAttachments => ReportAttachments;
+    IQueryable<ReportStatusLog> IDormFixDbContext.ReportStatusLogs => ReportStatusLogs;
+    IQueryable<RoomAssignment> IDormFixDbContext.RoomAssignments => RoomAssignments;
+    IQueryable<Vehicle> IDormFixDbContext.Vehicles => Vehicles;
+    IQueryable<ParkingContract> IDormFixDbContext.ParkingContracts => ParkingContracts;
+    IQueryable<ResidentImportAudit> IDormFixDbContext.ResidentImportAudits => ResidentImportAudits;
+    IQueryable<SosAlert> IDormFixDbContext.SosAlerts => SosAlerts;
+
+    async Task IDormFixDbContext.AddAsync<TEntity>(TEntity entity, CancellationToken cancellationToken) where TEntity : class
+    {
+        await Set<TEntity>().AddAsync(entity, cancellationToken);
+    }
+
+    void IDormFixDbContext.Update<TEntity>(TEntity entity) where TEntity : class
+    {
+        Set<TEntity>().Update(entity);
+    }
+
+    void IDormFixDbContext.Remove<TEntity>(TEntity entity) where TEntity : class
+    {
+        Set<TEntity>().Remove(entity);
+    }
+
+    async Task IDormFixDbContext.ExecuteSerializableTransactionAsync(
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            await operation(cancellationToken);
+            await SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(DormFixDbContext).Assembly);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var auditEntries = ChangeTracker.Entries<ReportStatusLog>();
+        if (auditEntries.Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Lịch sử phiếu là append-only và không thể sửa hoặc xóa.");
+        }
+
+        var entries = ChangeTracker.Entries<IncidentReport>();
+        foreach (var entry in entries)
+        {
+            if (entry.State == EntityState.Added)
+            {
+                if (entry.Entity.RowVersion == null || entry.Entity.RowVersion.Length == 0)
+                {
+                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray();
+                }
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                // Refresh row version token on update
+                entry.Entity.RowVersion = Guid.NewGuid().ToByteArray();
+                entry.Entity.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        return base.SaveChangesAsync(cancellationToken);
+    }
+}

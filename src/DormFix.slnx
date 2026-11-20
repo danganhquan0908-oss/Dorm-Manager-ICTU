@@ -1,0 +1,9 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="Any CPU" />
+  </Configurations>
+  <!-- The API project builds its Domain, Application, and Infrastructure references. -->
+  <Project Path="DormFix.Api/DormFix.Api.csproj" />
+</Solution>
