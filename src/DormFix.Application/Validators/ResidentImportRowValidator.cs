@@ -25,12 +25,13 @@ public sealed class ResidentImportRowValidator
         if (!birthDate.HasValue || birthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow)) issues.Add(("INVALID_DATE_OF_BIRTH", "Ngày sinh không hợp lệ."));
         if (!PhonePattern.IsMatch(row.Phone.Trim())) issues.Add(("INVALID_PHONE", "Số điện thoại không hợp lệ."));
         if (!IsEmail(row.Email)) issues.Add(("INVALID_EMAIL", "Email không hợp lệ."));
-        if (string.IsNullOrWhiteSpace(row.Nationality) || row.Nationality.Trim().Length > 50) issues.Add(("INVALID_NATIONALITY", "Quốc tịch là bắt buộc, tối đa 50 ký tự."));
+        if (!string.IsNullOrWhiteSpace(row.Nationality) && row.Nationality.Trim().Length > 50) issues.Add(("INVALID_NATIONALITY", "Quốc tịch tối đa 50 ký tự."));
         var startDate = ParseDate(row.StartDate);
-        if (!startDate.HasValue) issues.Add(("INVALID_START_DATE", "Ngày bắt đầu cư trú không hợp lệ."));
+        if (!string.IsNullOrWhiteSpace(row.StartDate) && !startDate.HasValue) issues.Add(("INVALID_START_DATE", "Ngày bắt đầu cư trú không hợp lệ."));
         var endDate = ParseDate(row.EndDate);
         if (!string.IsNullOrWhiteSpace(row.EndDate) && !endDate.HasValue) issues.Add(("INVALID_END_DATE", "Ngày kết thúc cư trú không hợp lệ."));
-        if (endDate.HasValue && startDate.HasValue && endDate < startDate) issues.Add(("INVALID_RESIDENCY_RANGE", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu."));
+        var effectiveStartDate = startDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (endDate.HasValue && endDate < effectiveStartDate) issues.Add(("INVALID_RESIDENCY_RANGE", "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu."));
         return issues;
     }
 

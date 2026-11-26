@@ -11,6 +11,7 @@ namespace DormFix.Application.Services;
 
 public sealed class ResidentImportService
 {
+    private const int MaximumImportRows = 1200;
     private static readonly string[] RequiredBuildingCodes = Enumerable.Range(1, 11).Select(i => $"A{i}").ToArray();
 
     private readonly IDormFixDbContext _context;
@@ -126,7 +127,7 @@ public sealed class ResidentImportService
                     DateOfBirth = ResidentImportRowValidator.ParseDate(row.DateOfBirth),
                     Phone = row.Phone.Trim(),
                     Email = row.Email.Trim(),
-                    Nationality = row.Nationality.Trim(),
+                    Nationality = string.IsNullOrWhiteSpace(row.Nationality) ? null : row.Nationality.Trim(),
                     RoomId = room.Id,
                     CreatedAt = DateTime.UtcNow
                 };
@@ -420,10 +421,10 @@ public sealed class ResidentImportService
             WriteZipEntry(archive, "xl/_rels/workbook.xml.rels",
                 "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\"/></Relationships>");
 
-            var headers = new[] { "MSSV", "HoVaTen", "GioiTinh", "NgaySinh", "SoDienThoai", "Email", "QuocTich", "ToaNha", "SoPhong", "NgayVao", "NgayKetThuc" };
-            var sampleRow1 = new[] { "20260101", "Nguyễn Văn An", "Nam", "2004-05-17", "+84912345671", "an.nv@example.test", "Việt Nam", "A1", "101", "2026-08-20", "" };
-            var sampleRow2 = new[] { "20260102", "Trần Thị Mai", "Nữ", "2004-08-12", "+84912345672", "mai.tt@example.test", "Việt Nam", "A2", "101", "2026-08-20", "" };
-            var sampleRow3 = new[] { "20260103", "Lê Hoàng Nam", "Nam", "2004-11-25", "+84912345673", "nam.lh@example.test", "Việt Nam", "A1", "102", "2026-08-20", "" };
+            var headers = new[] { "Mã SV", "Họ và tên", "Giới tính", "Ngày sinh", "Số điện thoại", "Tòa nhà", "Số phòng", "Ngày kết thúc" };
+            var sampleRow1 = new[] { "20260101", "Nguyễn Văn An", "Nam", "2004-05-17", "+84912345671", "A1", "101", "" };
+            var sampleRow2 = new[] { "20260102", "Trần Thị Mai", "Nữ", "2004-08-12", "+84912345672", "A2", "101", "" };
+            var sampleRow3 = new[] { "20260103", "Lê Hoàng Nam", "Nam", "2004-11-25", "+84912345673", "A1", "102", "" };
 
             var ns = System.Xml.Linq.XNamespace.Get(spreadsheetNs);
             var sheetData = new System.Xml.Linq.XElement(ns + "sheetData");
@@ -664,7 +665,7 @@ public sealed class ResidentImportService
     private async Task<ResidentImportPreviewDto> PreviewRowsAsync(IReadOnlyList<ResidentImportRow> rows, CancellationToken cancellationToken)
     {
         if (rows.Count == 0) throw new InvalidOperationException("Tệp không có dòng dữ liệu.");
-        if (rows.Count > 500) throw new InvalidOperationException("Mỗi lần import tối đa 500 dòng sinh viên.");
+        if (rows.Count > MaximumImportRows) throw new InvalidOperationException("Mỗi lần import tối đa 1.200 dòng sinh viên.");
 
         var buildings = await _context.Buildings.Include(building => building.Rooms).ToListAsync(cancellationToken);
         var rooms = await _context.Rooms.Include(room => room.Building).ToListAsync(cancellationToken);
@@ -777,7 +778,7 @@ public sealed class ResidentImportService
         user.DateOfBirth = ResidentImportRowValidator.ParseDate(row.DateOfBirth);
         user.Phone = row.Phone.Trim();
         user.Email = row.Email.Trim();
-        user.Nationality = row.Nationality.Trim();
+        if (!string.IsNullOrWhiteSpace(row.Nationality)) user.Nationality = row.Nationality.Trim();
     }
 
     private async Task RecordRejectedImportAsync(
