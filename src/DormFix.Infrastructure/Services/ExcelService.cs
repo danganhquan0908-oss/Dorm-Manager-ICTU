@@ -40,7 +40,7 @@ public sealed class ExcelService : IResidentWorkbookReader
 
                 try
                 {
-                    var layout = BuildHeaderLayout(headerCells, rowIndex, sheet.Name);
+                    var layout = BuildHeaderLayout(headerCells, rowIndex);
                     if (layout is null) continue;
 
                     var candidate = new WorksheetRows(sheetRows, layout);
@@ -158,8 +158,7 @@ public sealed class ExcelService : IResidentWorkbookReader
 
     private static HeaderLayout? BuildHeaderLayout(
         IReadOnlyDictionary<int, string> cells,
-        int headerRowIndex,
-        string worksheetName)
+        int headerRowIndex)
     {
         var normalizedCells = cells
             .Select(pair => (Column: pair.Key, Raw: pair.Value, Normalized: NormalizeHeader(pair.Value)))
@@ -179,8 +178,8 @@ public sealed class ExcelService : IResidentWorkbookReader
             return alias is null ? null : headers[alias];
         }
 
-        var isRosterLayout = NormalizeHeader(worksheetName) == "danhsachtong"
-            && headers.ContainsKey("masv")
+        // Match the roster by its distinctive header signature; workbook copies may rename the sheet tab.
+        var isRosterLayout = headers.ContainsKey("masv")
             && headers.ContainsKey("nha")
             && headers.ContainsKey("p")
             && headers.ContainsKey("ngaythangnamsinh")
@@ -348,7 +347,7 @@ public sealed class ExcelService : IResidentWorkbookReader
 
     private static string NormalizeHeader(string value)
     {
-        var normalized = value.Trim().Normalize(NormalizationForm.FormD);
+        var normalized = value.Trim().Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
         return string.Concat(normalized
             .Where(character => CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
             .Where(char.IsLetterOrDigit))
