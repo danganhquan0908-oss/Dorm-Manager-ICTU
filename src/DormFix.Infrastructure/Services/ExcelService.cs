@@ -186,8 +186,7 @@ public sealed class ExcelService : IResidentWorkbookReader
             && headers.ContainsKey("ngaythangnamsinh")
             && headers.ContainsKey("sodt")
             && headers.ContainsKey("nam")
-            && headers.ContainsKey("nu")
-            && !FindColumn("fullName").HasValue;
+            && headers.ContainsKey("nu");
 
         foreach (var field in new[] { "studentCode", "fullName", "gender", "dateOfBirth", "phone", "buildingCode", "roomNumber" })
         {
