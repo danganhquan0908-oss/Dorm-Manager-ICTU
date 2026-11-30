@@ -41,7 +41,7 @@ public sealed class ResidentImportServiceTests
     }
 
     [Fact]
-    public async Task Preview_rejects_duplicate_mssv_and_gender_mismatch_without_commit_eligibility()
+    public async Task Preview_rejects_duplicate_mssv_without_building_gender_restriction()
     {
         using var factory = new DormFixApiFactory();
         await factory.InitializeDatabaseAsync();
@@ -56,7 +56,7 @@ public sealed class ResidentImportServiceTests
 
         preview.CanCommit.Should().BeFalse();
         preview.Errors.Select(issue => issue.ErrorCode).Should().Contain("DUPLICATE_MSSV_IN_FILE");
-        preview.Errors.Select(issue => issue.ErrorCode).Should().Contain("GENDER_BUILDING_MISMATCH");
+        preview.Errors.Select(issue => issue.ErrorCode).Should().NotContain("GENDER_BUILDING_MISMATCH");
         (await context.Users.CountAsync(user => user.StudentCode == "20260002")).Should().Be(0);
     }
 

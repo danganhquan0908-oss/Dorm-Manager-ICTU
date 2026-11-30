@@ -21,6 +21,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace DormFix.IntegrationTests.Infrastructure;
@@ -28,9 +29,17 @@ namespace DormFix.IntegrationTests.Infrastructure;
 public sealed class DormFixApiFactory : WebApplicationFactory<Program>
 {
     public const string StudentCode = "20260001";
-    public const string StudentPassword = "Student@12345";
+    public static readonly string StudentPassword = CreateEphemeralPassword();
     public const string WardenCode = "WARDEN01";
-    public const string WardenPassword = "Warden@12345";
+    public static readonly string WardenPassword = CreateEphemeralPassword();
+    public static readonly string SePayWebhookApiKey = $"test-sepay-{Convert.ToHexString(RandomNumberGenerator.GetBytes(16))}";
+    public const string KtxBankAccount = "101000888999";
+    public const string MpsBankAccount = "202000555666";
+
+    private readonly string _jwtSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+    public static string CreateEphemeralPassword()
+        => $"T@{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}a1!";
 
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
@@ -41,6 +50,7 @@ public sealed class DormFixApiFactory : WebApplicationFactory<Program>
     }.ToString();
     private readonly SqliteConnection _connection;
     private readonly string _attachmentsDirectory = Path.Combine(Path.GetTempPath(), $"dormfix-test-attachments-{Guid.NewGuid():N}");
+    private readonly string _parkingEvidenceDirectory = Path.Combine(Path.GetTempPath(), $"dormfix-test-parking-evidence-{Guid.NewGuid():N}");
     private readonly PasswordHasher _passwordHasher = new();
     public int StudentRoomId { get; private set; }
 
@@ -54,19 +64,30 @@ public sealed class DormFixApiFactory : WebApplicationFactory<Program>
     {
         builder.UseContentRoot(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\..\..\src\DormFix.Api")));
         builder.UseEnvironment("Development");
-        builder.UseSetting("Jwt:SecretKey", "integration-test-secret-key-with-at-least-32-bytes");
+        builder.UseSetting("Jwt:SecretKey", _jwtSecret);
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
                 ["Database:InitializeOnStartup"] = "false",
                 ["StudentAccounts:Enabled"] = "false",
                 ["Security:CredentialIssuanceApproved"] = "true",
-                ["Jwt:SecretKey"] = "integration-test-secret-key-with-at-least-32-bytes",
+                ["Jwt:SecretKey"] = _jwtSecret,
                 ["Jwt:Issuer"] = "DormFixApi",
                 ["Jwt:Audience"] = "DormFixClients",
                 ["Email:SmtpHost"] = "smtp.test.invalid",
                 ["Email:From"] = "noreply@example.test",
-                ["Storage:IncidentAttachmentsPath"] = _attachmentsDirectory
+                ["Storage:IncidentAttachmentsPath"] = _attachmentsDirectory,
+                ["Storage:ParkingEvidencePath"] = _parkingEvidenceDirectory,
+                ["SePay:WebhookApiKey"] = SePayWebhookApiKey,
+                ["SePay:KtxBankCode"] = "VCB",
+                ["SePay:KtxBankName"] = "Vietcombank",
+                ["SePay:KtxAccountNumber"] = KtxBankAccount,
+                ["SePay:KtxAccountHolderName"] = "BAN QUAN LY KTX",
+                ["SePay:MpsBankCode"] = "MB",
+                ["SePay:MpsBankName"] = "MBBank",
+                ["SePay:MpsAccountNumber"] = MpsBankAccount,
+                ["SePay:MpsAccountHolderName"] = "NHA XE MPS",
+                ["MicrosoftAuth:ClientSecret"] = ""
             }));
 
         builder.ConfigureTestServices(services =>
@@ -81,8 +102,10 @@ public sealed class DormFixApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IStudentAccountStore>();
             services.AddScoped<IStudentAccountStore, DisabledStudentAccountStore>();
             services.RemoveAll<IResidentCredentialEmailSender>();
+            services.RemoveAll<IParkingExpiryEmailSender>();
             services.AddSingleton<NoOpCredentialEmailSender>();
             services.AddSingleton<IResidentCredentialEmailSender>(provider => provider.GetRequiredService<NoOpCredentialEmailSender>());
+            services.AddSingleton<IParkingExpiryEmailSender>(provider => provider.GetRequiredService<NoOpCredentialEmailSender>());
         });
     }
 
@@ -192,18 +215,37 @@ public sealed class DormFixApiFactory : WebApplicationFactory<Program>
             {
                 try { Directory.Delete(_attachmentsDirectory, recursive: true); } catch { }
             }
+            if (Directory.Exists(_parkingEvidenceDirectory))
+            {
+                try { Directory.Delete(_parkingEvidenceDirectory, recursive: true); } catch { }
+            }
         }
     }
 }
 
-internal sealed class NoOpCredentialEmailSender : IResidentCredentialEmailSender
+internal sealed class NoOpCredentialEmailSender : IResidentCredentialEmailSender, IParkingExpiryEmailSender
 {
     public bool IsConfigured => true;
     public string? LastTemporaryPassword { get; private set; }
+    public List<(string Email, string LicensePlate, DateOnly EndDate)> SentParkingReminders { get; } = [];
 
     public Task SendInitialCredentialAsync(string email, string studentCode, string temporaryPassword, CancellationToken cancellationToken = default)
     {
         LastTemporaryPassword = temporaryPassword;
+        return Task.CompletedTask;
+    }
+
+    public Task SendParkingExpiryReminderAsync(
+        string email,
+        string studentCode,
+        string fullName,
+        string licensePlate,
+        DateOnly endDate,
+        decimal monthlyFee,
+        string sePayMemo,
+        CancellationToken cancellationToken = default)
+    {
+        SentParkingReminders.Add((email, licensePlate, endDate));
         return Task.CompletedTask;
     }
 }

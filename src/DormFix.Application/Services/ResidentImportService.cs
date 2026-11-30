@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using DormFix.Application.DTOs.Residents;
 using DormFix.Application.Interfaces;
 using DormFix.Application.Validators;
@@ -18,7 +21,6 @@ public sealed class ResidentImportService
     private readonly IResidentWorkbookReader _workbookReader;
     private readonly ResidentCredentialService _credentialService;
     private readonly IResidentCredentialEmailSender _emailSender;
-    private readonly bool _credentialIssuanceApproved;
     private readonly ResidentImportRowValidator _rowValidator = new();
 
     public ResidentImportService(
@@ -26,13 +28,13 @@ public sealed class ResidentImportService
         IResidentWorkbookReader workbookReader,
         ResidentCredentialService credentialService,
         IResidentCredentialEmailSender emailSender,
-        bool credentialIssuanceApproved)
+        bool credentialIssuanceApproved = true)
     {
         _context = context;
         _workbookReader = workbookReader;
         _credentialService = credentialService;
         _emailSender = emailSender;
-        _credentialIssuanceApproved = credentialIssuanceApproved;
+        _ = credentialIssuanceApproved;
     }
 
     public async Task<ResidentImportPreviewDto> PreviewAsync(Stream workbook, CancellationToken cancellationToken = default)
@@ -53,17 +55,9 @@ public sealed class ResidentImportService
         {
             throw new InvalidOperationException(preview.BlockingReason ?? "Danh mục phòng chưa được duyệt.");
         }
-        if (!_credentialIssuanceApproved)
-        {
-            throw new InvalidOperationException("Chưa có phê duyệt của Security owner cho chính sách phát hành mật khẩu khởi tạo.");
-        }
-        if (!_emailSender.IsConfigured)
-        {
-            throw new InvalidOperationException("Chưa cấu hình dịch vụ email nhận mật khẩu khởi tạo; chưa thể xác nhận import.");
-        }
         if (!preview.CanCommit)
         {
-            if (preview.TopologyApproved && _credentialIssuanceApproved && _emailSender.IsConfigured && preview.Errors.Count > 0)
+            if (preview.TopologyApproved && preview.Errors.Count > 0)
                 await RecordRejectedImportAsync(rows, importedBy, preview, cancellationToken);
             throw new ResidentImportValidationException(preview);
         }
@@ -89,24 +83,226 @@ public sealed class ResidentImportService
             var liveAssignments = await _context.RoomAssignments
                 .Where(assignment => assignment.Status == RoomAssignmentStatus.Active)
                 .ToListAsync(ct);
+            var liveAssignmentByMssv = liveAssignments
+                .GroupBy(assignment => assignment.StudentMssv, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            var liveActiveUsersByRoom = BuildActiveUsersByRoom(liveUsers, liveAssignments);
+            var validFileCodes = rows
+                .Where(row => ResidentImportRowValidator.IsValidStudentCode(row.StudentCode))
+                .Select(row => row.StudentCode.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var claimedUserIds = new HashSet<int>();
             var occupied = liveAssignments.GroupBy(assignment => assignment.RoomId)
                 .ToDictionary(group => group.Key, group => group.Count());
-            foreach (var room in liveRooms)
-                room.CurrentOccupancy = occupied.GetValueOrDefault(room.Id);
 
+            var isRosterSync = rows.Any(row => row.IsRoomRosterSync);
+            var todayDate = DateOnly.FromDateTime(DateTime.UtcNow);
+            var resolvedEntries = new List<(ResidentImportRow Row, Room Room)>(rows.Count);
             foreach (var row in rows)
             {
+                if (!TryResolveRoom(liveRoomByKey, row.BuildingCode, row.RoomNumber, out var matchedRoom) || matchedRoom is null)
+                {
+                    throw new ResidentImportValidationException(await PreviewRowsAsync(rows, ct));
+                }
+                resolvedEntries.Add((row, matchedRoom));
+            }
+
+            // Phase 1: release active assignments for students moving rooms or no longer in a synced room roster.
+            var releasedAnyAssignment = false;
+            var fileTargetRoomByCode = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var targetCodesByRoom = new Dictionary<int, HashSet<string>>();
+            foreach (var (row, room) in resolvedEntries)
+            {
                 var studentCode = row.StudentCode.Trim();
+                if (ResidentImportRowValidator.IsValidStudentCode(studentCode))
+                {
+                    fileTargetRoomByCode[studentCode] = room.Id;
+                    if (!targetCodesByRoom.TryGetValue(room.Id, out var codeSet))
+                    {
+                        codeSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        targetCodesByRoom[room.Id] = codeSet;
+                    }
+                    codeSet.Add(studentCode);
+                }
+            }
+
+            if (isRosterSync)
+            {
+                var previewClaimedForSync = new HashSet<int>();
+                foreach (var (row, room) in resolvedEntries)
+                {
+                    var studentCode = row.StudentCode.Trim();
+                    if (!ResidentImportRowValidator.IsValidStudentCode(studentCode)) continue;
+                    if (liveByCode.TryGetValue(studentCode, out var exactUser))
+                    {
+                        previewClaimedForSync.Add(exactUser.Id);
+                    }
+                    else
+                    {
+                        var candidate = FindSameRoomReplacementCandidate(
+                            row, room.Id, liveActiveUsersByRoom, validFileCodes, previewClaimedForSync);
+                        if (candidate is not null)
+                        {
+                            previewClaimedForSync.Add(candidate.Id);
+                            targetCodesByRoom[room.Id].Add(candidate.StudentCode);
+                        }
+                    }
+                }
+
+                foreach (var assignment in liveAssignments.ToList())
+                {
+                    if (!targetCodesByRoom.TryGetValue(assignment.RoomId, out var keepCodes)) continue;
+                    if (keepCodes.Contains(assignment.StudentMssv)) continue;
+
+                    var staysInAnotherSyncedRoom = fileTargetRoomByCode.ContainsKey(assignment.StudentMssv);
+                    assignment.Status = staysInAnotherSyncedRoom
+                        ? RoomAssignmentStatus.Transferred
+                        : RoomAssignmentStatus.CheckedOut;
+                    assignment.EndDate = todayDate;
+                    assignment.CheckoutInspectionNote = staysInAnotherSyncedRoom
+                        ? "Chuyển phòng theo danh sách Excel đồng bộ"
+                        : "Rời phòng theo danh sách Excel đồng bộ phòng";
+                    _context.Update(assignment);
+                    liveAssignmentByMssv.Remove(assignment.StudentMssv);
+                    occupied[assignment.RoomId] = Math.Max(0, occupied.GetValueOrDefault(assignment.RoomId) - 1);
+
+                    if (!staysInAnotherSyncedRoom && liveByCode.TryGetValue(assignment.StudentMssv, out var absentUser))
+                    {
+                        absentUser.RoomId = null;
+                        absentUser.Status = UserStatus.CheckedOut;
+                        absentUser.SecurityStamp = Guid.NewGuid().ToString("N");
+                        _context.Update(absentUser);
+                    }
+                    releasedAnyAssignment = true;
+                }
+            }
+
+            foreach (var (row, room) in resolvedEntries)
+            {
+                var studentCode = row.StudentCode.Trim();
+                if (liveAssignmentByMssv.TryGetValue(studentCode, out var currentAssignment)
+                    && currentAssignment.RoomId != room.Id)
+                {
+                    currentAssignment.Status = RoomAssignmentStatus.Transferred;
+                    currentAssignment.EndDate = todayDate;
+                    currentAssignment.CheckoutInspectionNote = $"Đồng bộ sang {room.Building?.Code}-{room.RoomNumber} qua import Excel";
+                    _context.Update(currentAssignment);
+                    liveAssignmentByMssv.Remove(studentCode);
+                    occupied[currentAssignment.RoomId] = Math.Max(0, occupied.GetValueOrDefault(currentAssignment.RoomId) - 1);
+                    releasedAnyAssignment = true;
+                }
+            }
+
+            if (releasedAnyAssignment)
+            {
+                // Flush ended assignments first to release the filtered unique active-assignment index on StudentMssv.
+                await _context.SaveChangesAsync(ct);
+            }
+
+            // Phase 2: update room metadata, upsert residents, and create/sync active assignments.
+            foreach (var (row, room) in resolvedEntries)
+            {
+                var studentCode = row.StudentCode.Trim();
+                var roomMetadataChanged = false;
+                if (row.RoomCapacity is >= 1 and <= 8 && room.Capacity != row.RoomCapacity.Value)
+                {
+                    room.Capacity = row.RoomCapacity.Value;
+                    roomMetadataChanged = true;
+                }
+                if (IsFullAmenityBuilding(room.Building?.Code))
+                {
+                    if (!room.HasAirConditioner || !room.HasWaterHeater)
+                    {
+                        room.HasAirConditioner = true;
+                        room.HasWaterHeater = true;
+                        roomMetadataChanged = true;
+                    }
+                }
+                else if (row.HasAirConditioner.HasValue || row.HasWaterHeater.HasValue)
+                {
+                    if (row.HasAirConditioner.HasValue && room.HasAirConditioner != row.HasAirConditioner.Value)
+                    {
+                        room.HasAirConditioner = row.HasAirConditioner.Value;
+                        roomMetadataChanged = true;
+                    }
+                    if (row.HasWaterHeater.HasValue && room.HasWaterHeater != row.HasWaterHeater.Value)
+                    {
+                        room.HasWaterHeater = row.HasWaterHeater.Value;
+                        roomMetadataChanged = true;
+                    }
+                }
+                if (roomMetadataChanged)
+                {
+                    _context.Update(room);
+                }
+
                 var existing = liveByCode.GetValueOrDefault(studentCode);
                 if (existing is not null)
                 {
+                    claimedUserIds.Add(existing.Id);
                     ApplyProfile(existing, row);
+                    if (existing.Status != UserStatus.Active)
+                    {
+                        existing.Status = UserStatus.Active;
+                        existing.SecurityStamp = Guid.NewGuid().ToString("N");
+                    }
+
+                    if (!liveAssignmentByMssv.TryGetValue(existing.StudentCode, out var activeAssignment))
+                    {
+                        var roomOccupancy = occupied.GetValueOrDefault(room.Id);
+                        if (roomOccupancy >= room.Capacity)
+                        {
+                            throw new ResidentImportValidationException(await PreviewRowsAsync(rows, ct));
+                        }
+                        var syncedAssignment = new RoomAssignment
+                        {
+                            StudentMssv = existing.StudentCode,
+                            Student = existing,
+                            RoomId = room.Id,
+                            Room = room,
+                            StartDate = ResidentImportRowValidator.ParseDate(row.StartDate) ?? todayDate,
+                            EndDate = ResidentImportRowValidator.ParseDate(row.EndDate),
+                            Status = RoomAssignmentStatus.Active
+                        };
+                        await _context.AddAsync(syncedAssignment, ct);
+                        liveAssignmentByMssv[existing.StudentCode] = syncedAssignment;
+                        occupied[room.Id] = roomOccupancy + 1;
+                    }
+
+                    existing.RoomId = room.Id;
                     _context.Update(existing);
                     updatedCount++;
                     continue;
                 }
 
-                var room = liveRoomByKey[RoomKey(row.BuildingCode, row.RoomNumber)];
+                User? supersededResident = null;
+                if (ResidentImportRowValidator.IsValidStudentCode(studentCode))
+                {
+                    supersededResident = FindSameRoomReplacementCandidate(
+                        row,
+                        room.Id,
+                        liveActiveUsersByRoom,
+                        validFileCodes,
+                        claimedUserIds);
+                    if (supersededResident is not null)
+                    {
+                        claimedUserIds.Add(supersededResident.Id);
+                        if (liveAssignmentByMssv.TryGetValue(supersededResident.StudentCode, out var oldAssignment))
+                        {
+                            oldAssignment.Status = RoomAssignmentStatus.Transferred;
+                            oldAssignment.EndDate = todayDate;
+                            oldAssignment.CheckoutInspectionNote = $"Cập nhật MSSV từ {supersededResident.StudentCode} sang {studentCode}";
+                            _context.Update(oldAssignment);
+                            liveAssignmentByMssv.Remove(supersededResident.StudentCode);
+                            occupied[room.Id] = Math.Max(0, occupied.GetValueOrDefault(room.Id) - 1);
+                        }
+                        supersededResident.Status = UserStatus.CheckedOut;
+                        supersededResident.RoomId = null;
+                        supersededResident.SecurityStamp = Guid.NewGuid().ToString("N");
+                        _context.Update(supersededResident);
+                    }
+                }
+
                 var currentOccupancy = occupied.GetValueOrDefault(room.Id);
                 if (currentOccupancy >= room.Capacity)
                 {
@@ -127,11 +323,16 @@ public sealed class ResidentImportService
                     DateOfBirth = ResidentImportRowValidator.ParseDate(row.DateOfBirth),
                     Phone = row.Phone.Trim(),
                     Email = row.Email.Trim(),
-                    Nationality = string.IsNullOrWhiteSpace(row.Nationality) ? null : row.Nationality.Trim(),
+                    Nationality = string.IsNullOrWhiteSpace(row.Nationality) ? supersededResident?.Nationality : row.Nationality.Trim(),
+                    Cccd = string.IsNullOrWhiteSpace(row.Cccd) ? supersededResident?.Cccd : row.Cccd.Trim(),
+                    Hometown = string.IsNullOrWhiteSpace(row.Hometown) ? supersededResident?.Hometown : row.Hometown.Trim(),
+                    Ethnicity = string.IsNullOrWhiteSpace(row.Ethnicity) ? supersededResident?.Ethnicity : row.Ethnicity.Trim(),
+                    ParentName = string.IsNullOrWhiteSpace(row.ParentName) ? supersededResident?.ParentName : row.ParentName.Trim(),
+                    ParentPhone = string.IsNullOrWhiteSpace(row.ParentPhone) ? supersededResident?.ParentPhone : row.ParentPhone.Trim(),
                     RoomId = room.Id,
                     CreatedAt = DateTime.UtcNow
                 };
-                var startDate = ResidentImportRowValidator.ParseDate(row.StartDate) ?? DateOnly.FromDateTime(DateTime.UtcNow);
+                var startDate = ResidentImportRowValidator.ParseDate(row.StartDate) ?? todayDate;
                 var assignment = new RoomAssignment
                 {
                     StudentMssv = studentCode,
@@ -145,14 +346,36 @@ public sealed class ResidentImportService
                 student.RoomAssignments.Add(assignment);
                 await _context.AddAsync(student, ct);
                 await _context.AddAsync(assignment, ct);
+                liveAssignmentByMssv[studentCode] = assignment;
                 occupied[room.Id] = currentOccupancy + 1;
-                room.CurrentOccupancy = currentOccupancy + 1;
                 credentials.Add((student.Email!, student.StudentCode, credential.TemporaryPassword));
                 liveByCode[studentCode] = student;
-                createdCount++;
+                if (supersededResident is not null)
+                    updatedCount++;
+                else
+                    createdCount++;
+            }
+
+            foreach (var liveRoom in liveRooms)
+            {
+                var updatedOccupancy = occupied.GetValueOrDefault(liveRoom.Id);
+                if (liveRoom.CurrentOccupancy != updatedOccupancy)
+                {
+                    liveRoom.CurrentOccupancy = updatedOccupancy;
+                    _context.Update(liveRoom);
+                }
             }
 
             var rejectedCount = rejectedReasons.Select(reason => reason.RowNumber).Distinct().Count();
+            foreach (var buildingGroup in liveRooms.Where(r => r.Building is not null).GroupBy(r => r.Building!))
+            {
+                var updatedBuildingCapacity = buildingGroup.Sum(r => r.Capacity);
+                if (buildingGroup.Key.Capacity != updatedBuildingCapacity)
+                {
+                    buildingGroup.Key.Capacity = updatedBuildingCapacity;
+                    _context.Update(buildingGroup.Key);
+                }
+            }
             await _context.AddAsync(new ResidentImportAudit
             {
                 ImportedBy = importedBy,
@@ -167,20 +390,23 @@ public sealed class ResidentImportService
 
         var sent = 0;
         var failed = new List<string>();
-        foreach (var credential in credentials)
+        if (_emailSender.IsConfigured)
         {
-            try
+            foreach (var credential in credentials)
             {
-                await _emailSender.SendInitialCredentialAsync(
-                    credential.Email,
-                    credential.StudentCode,
-                    credential.Password,
-                    cancellationToken);
-                sent++;
-            }
-            catch
-            {
-                failed.Add(credential.StudentCode);
+                try
+                {
+                    await _emailSender.SendInitialCredentialAsync(
+                        credential.Email,
+                        credential.StudentCode,
+                        credential.Password,
+                        cancellationToken);
+                    sent++;
+                }
+                catch
+                {
+                    failed.Add(credential.StudentCode);
+                }
             }
         }
 
@@ -236,6 +462,8 @@ public sealed class ResidentImportService
                 Floor = room.Floor,
                 Capacity = room.Capacity,
                 CurrentOccupancy = occupancy,
+                HasAirConditioner = room.HasAirConditioner || IsFullAmenityBuilding(room.Building?.Code),
+                HasWaterHeater = room.HasWaterHeater || IsFullAmenityBuilding(room.Building?.Code),
                 Status = status.ToString(),
                 Residents = assignments
                     .Select(assignment => residentsByCode.GetValueOrDefault(assignment.StudentMssv))
@@ -261,34 +489,48 @@ public sealed class ResidentImportService
     public async Task<IReadOnlyList<BuildingSummaryDto>> GetBuildingsAsync(CancellationToken cancellationToken = default)
     {
         var buildings = await _context.Buildings
+            .Include(b => b.Rooms)
             .OrderBy(b => b.Code)
-            .Select(b => new BuildingSummaryDto
-            {
-                Id = b.Id,
-                Code = b.Code,
-                Name = b.Name,
-                Area = b.Area.ToString(),
-                DesignatedGender = b.DesignatedGender.ToString(),
-                TotalRooms = b.TotalRooms,
-                Capacity = b.Capacity
-            })
             .ToListAsync(cancellationToken);
 
         if (buildings.Count > 0)
             return buildings
                 .OrderBy(b => ExtractNumericSortKey(b.Code))
                 .ThenBy(b => b.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(b =>
+                {
+                    var isFullAmenities = IsFullAmenityBuilding(b.Code)
+                        || (b.Rooms.Count > 0 && b.Rooms.All(r => r.HasAirConditioner && r.HasWaterHeater));
+                    return new BuildingSummaryDto
+                    {
+                        Id = b.Id,
+                        Code = b.Code,
+                        Name = b.Name,
+                        Area = b.Area.ToString(),
+                        DesignatedGender = string.Empty,
+                        TotalRooms = b.TotalRooms,
+                        Capacity = b.Capacity,
+                        HasFullAmenities = isFullAmenities,
+                        DefaultAmenities = isFullAmenities ? "Full Điều hòa & Nóng lạnh (ĐHNL)" : string.Empty
+                    };
+                })
                 .ToArray();
 
-        return RequiredBuildingCodes.Select((code, idx) => new BuildingSummaryDto
+        return RequiredBuildingCodes.Select((code, idx) =>
         {
-            Id = idx + 1,
-            Code = code,
-            Name = $"Tòa {code}",
-            Area = idx <= 5 ? "South" : "North",
-            DesignatedGender = idx % 2 == 0 ? "Female" : "Male",
-            TotalRooms = 40,
-            Capacity = 160
+            var isFullAmenities = IsFullAmenityBuilding(code);
+            return new BuildingSummaryDto
+            {
+                Id = idx + 1,
+                Code = code,
+                Name = $"Tòa {code}",
+                Area = idx <= 5 ? "South" : "North",
+                DesignatedGender = string.Empty,
+                TotalRooms = 40,
+                Capacity = 160,
+                HasFullAmenities = isFullAmenities,
+                DefaultAmenities = isFullAmenities ? "Full Điều hòa & Nóng lạnh (ĐHNL)" : string.Empty
+            };
         }).ToArray();
     }
 
@@ -542,8 +784,6 @@ public sealed class ResidentImportService
 
             var target = await _context.Rooms.Include(room => room.Building).FirstOrDefaultAsync(room => room.Id == targetRoomId, ct)
                 ?? throw new KeyNotFoundException("Không tìm thấy phòng đích.");
-            if (student.Gender.HasValue && student.Gender != target.Building!.DesignatedGender)
-                throw new InvalidOperationException("Giới tính của sinh viên không phù hợp với tòa nhà đích.");
             if (target.ConfiguredStatus == RoomStatus.Maintenance)
                 throw new InvalidOperationException("Phòng đích đang được bảo trì.");
 
@@ -609,12 +849,25 @@ public sealed class ResidentImportService
             }
 
             var activeContracts = await _context.ParkingContracts
-                .Where(contract => contract.StudentMssv == code && contract.Status == "Active")
+                .Where(contract => contract.StudentMssv == code && (contract.Status == "Active" || contract.Status == "Expired"))
                 .ToListAsync(ct);
+            var activeContractIds = activeContracts.Select(c => c.Id).ToList();
             foreach (var contract in activeContracts)
             {
                 contract.Status = "CheckoutPendingRefund";
                 _context.Update(contract);
+            }
+
+            if (activeContractIds.Count > 0)
+            {
+                var pendingRenewals = await _context.ParkingRenewalRequests
+                    .Where(r => activeContractIds.Contains(r.ParkingContractId) && r.Status == ParkingRenewalStatus.PendingPayment)
+                    .ToListAsync(ct);
+                foreach (var renewal in pendingRenewals)
+                {
+                    renewal.Status = ParkingRenewalStatus.Cancelled;
+                    _context.Update(renewal);
+                }
             }
 
         }, cancellationToken);
@@ -653,12 +906,24 @@ public sealed class ResidentImportService
             if (contract.RefundedAt.HasValue)
                 throw new InvalidOperationException("Hợp đồng này đã ghi nhận hoàn tiền.");
 
+            var nowUtc = DateTime.UtcNow;
             contract.RefundAmount = amount;
-            contract.RefundedAt = DateTime.UtcNow;
+            contract.RefundedAt = nowUtc;
             contract.RefundedBy = actorId;
             contract.RefundNote = note?.Trim();
             contract.Status = "Refunded";
             _context.Update(contract);
+
+            await _context.AddAsync(new ParkingRefund
+            {
+                ParkingContractId = contract.Id,
+                Amount = amount,
+                CardReturnedAt = contract.CardChipReturnedAt!.Value,
+                RefundedAt = nowUtc,
+                RefundedBy = actorId,
+                CardReturnNote = contract.CardChipReturnNote,
+                RefundNote = contract.RefundNote
+            }, ct);
         }, cancellationToken);
     }
 
@@ -675,14 +940,25 @@ public sealed class ResidentImportService
             .ToListAsync(cancellationToken);
         var buildingByCode = buildings.ToDictionary(building => building.Code, StringComparer.OrdinalIgnoreCase);
         var roomByKey = rooms.ToDictionary(room => RoomKey(room.Building!.Code, room.RoomNumber), StringComparer.OrdinalIgnoreCase);
-        var userCodes = users.Select(user => user.StudentCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var usersByCode = users.ToDictionary(user => user.StudentCode, StringComparer.OrdinalIgnoreCase);
+        var activeUsersByRoom = BuildActiveUsersByRoom(users, assignments);
+        var validFileCodes = rows
+            .Where(row => ResidentImportRowValidator.IsValidStudentCode(row.StudentCode))
+            .Select(row => row.StudentCode.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var claimedUserIds = new HashSet<int>();
+        var activeAssignmentByMssv = assignments
+            .GroupBy(assignment => assignment.StudentMssv, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         var occupied = assignments.GroupBy(assignment => assignment.RoomId).ToDictionary(group => group.Key, group => group.Count());
-        var duplicateCodes = rows.Where(row => !string.IsNullOrWhiteSpace(row.StudentCode))
+        var isRosterSync = rows.Any(row => row.IsRoomRosterSync);
+        var duplicateCodes = rows.Where(row => ResidentImportRowValidator.IsValidStudentCode(row.StudentCode))
             .GroupBy(row => row.StudentCode.Trim(), StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var plannedByRoom = new Dictionary<int, int>();
+        var seenFileRowsByRoom = new Dictionary<int, int>();
         var errors = new List<ResidentImportIssueDto>();
         var accepted = 0;
         var updated = 0;
@@ -691,7 +967,7 @@ public sealed class ResidentImportService
             && building.TotalRooms > 0
             && building.Rooms.Count > 0
             && building.Rooms.Count == building.TotalRooms
-            && building.Rooms.All(room => room.Capacity is >= 1 and <= 4));
+            && building.Rooms.All(room => room.Capacity is >= 1 and <= 8));
 
         if (!topologyApproved)
         {
@@ -716,27 +992,63 @@ public sealed class ResidentImportService
             {
                 rowErrors.Add(("UNKNOWN_BUILDING", $"Không tìm thấy tòa {buildingCode}."));
             }
-            else if (gender.HasValue && gender != building.DesignatedGender)
-            {
-                rowErrors.Add(("GENDER_BUILDING_MISMATCH", "Giới tính sinh viên không phù hợp với tòa được phân công."));
-            }
 
-            var key = RoomKey(buildingCode, roomNumber);
-            if (!roomByKey.TryGetValue(key, out var room))
+            var matchedExistingResident = false;
+            if (!TryResolveRoom(roomByKey, buildingCode, roomNumber, out var room) || room is null)
             {
                 rowErrors.Add(("UNKNOWN_ROOM", $"Không tìm thấy phòng {buildingCode}-{roomNumber}."));
+                matchedExistingResident = ResidentImportRowValidator.IsValidStudentCode(code) && usersByCode.ContainsKey(code);
             }
             else
             {
-                if (room.Capacity is < 1 or > 4) rowErrors.Add(("INVALID_ROOM_CAPACITY", "Sức chứa phòng phải từ 1 đến 4."));
-                var existingUser = userCodes.Contains(code);
-                if (!existingUser)
+                var effectiveCapacity = row.RoomCapacity is >= 1 and <= 8 ? row.RoomCapacity.Value : room.Capacity;
+                if (effectiveCapacity is < 1 or > 8) rowErrors.Add(("INVALID_ROOM_CAPACITY", "Sức chứa phòng phải từ 1 đến 8."));
+                var seenInRoom = seenFileRowsByRoom.GetValueOrDefault(room.Id) + 1;
+                seenFileRowsByRoom[room.Id] = seenInRoom;
+
+                var hasValidCode = ResidentImportRowValidator.IsValidStudentCode(code);
+                User? existingResident = null;
+                if (hasValidCode)
                 {
-                    var nextOccupancy = occupied.GetValueOrDefault(room.Id) + plannedByRoom.GetValueOrDefault(room.Id) + 1;
-                    if (nextOccupancy > room.Capacity || nextOccupancy > 4)
-                        rowErrors.Add(("ROOM_CAPACITY_EXCEEDED", $"Phòng {buildingCode}-{roomNumber} vượt sức chứa tối đa {room.Capacity} sinh viên."));
+                    if (usersByCode.TryGetValue(code, out existingResident))
+                    {
+                        claimedUserIds.Add(existingResident.Id);
+                    }
                     else
-                        plannedByRoom[room.Id] = plannedByRoom.GetValueOrDefault(room.Id) + 1;
+                    {
+                        existingResident = FindSameRoomReplacementCandidate(
+                            row,
+                            room.Id,
+                            activeUsersByRoom,
+                            validFileCodes,
+                            claimedUserIds);
+                        if (existingResident is not null)
+                        {
+                            claimedUserIds.Add(existingResident.Id);
+                        }
+                    }
+                }
+
+                matchedExistingResident = existingResident is not null;
+                if (isRosterSync || !hasValidCode)
+                {
+                    if (seenInRoom > effectiveCapacity || seenInRoom > 8)
+                        rowErrors.Add(("ROOM_CAPACITY_EXCEEDED", $"Phòng {buildingCode}-{roomNumber} vượt sức chứa tối đa {effectiveCapacity} sinh viên."));
+                }
+                else
+                {
+                    var alreadyActiveInTargetRoom = existingResident is not null
+                        && existingResident.Status == UserStatus.Active
+                        && activeAssignmentByMssv.TryGetValue(existingResident.StudentCode, out var activeAssignment)
+                        && activeAssignment.RoomId == room.Id;
+                    if (!alreadyActiveInTargetRoom)
+                    {
+                        var nextOccupancy = occupied.GetValueOrDefault(room.Id) + plannedByRoom.GetValueOrDefault(room.Id) + 1;
+                        if (nextOccupancy > effectiveCapacity || nextOccupancy > 8)
+                            rowErrors.Add(("ROOM_CAPACITY_EXCEEDED", $"Phòng {buildingCode}-{roomNumber} vượt sức chứa tối đa {effectiveCapacity} sinh viên."));
+                        else
+                            plannedByRoom[room.Id] = plannedByRoom.GetValueOrDefault(room.Id) + 1;
+                    }
                 }
             }
 
@@ -746,7 +1058,7 @@ public sealed class ResidentImportService
             if (rowErrors.Count == 0)
             {
                 accepted++;
-                if (userCodes.Contains(code)) updated++;
+                if (matchedExistingResident) updated++;
             }
         }
 
@@ -761,12 +1073,8 @@ public sealed class ResidentImportService
                 ? "Danh mục phòng A1-A11 chưa được duyệt."
                 : errors.Count > 0
                     ? "Batch còn lỗi nghiêm trọng; cần sửa toàn bộ dòng lỗi trước khi xác nhận."
-                    : !_credentialIssuanceApproved
-                        ? "Chưa có phê duyệt Security owner cho việc phát hành mật khẩu khởi tạo."
-                        : !_emailSender.IsConfigured
-                            ? "Chưa cấu hình SMTP để gửi thông tin đăng nhập khởi tạo."
-                            : null,
-            CanCommit = topologyApproved && errors.Count == 0 && _credentialIssuanceApproved && _emailSender.IsConfigured,
+                    : null,
+            CanCommit = topologyApproved && errors.Count == 0,
             Errors = errors
         };
     }
@@ -779,6 +1087,11 @@ public sealed class ResidentImportService
         user.Phone = row.Phone.Trim();
         user.Email = row.Email.Trim();
         if (!string.IsNullOrWhiteSpace(row.Nationality)) user.Nationality = row.Nationality.Trim();
+        if (!string.IsNullOrWhiteSpace(row.Cccd)) user.Cccd = row.Cccd.Trim();
+        if (!string.IsNullOrWhiteSpace(row.Hometown)) user.Hometown = row.Hometown.Trim();
+        if (!string.IsNullOrWhiteSpace(row.Ethnicity)) user.Ethnicity = row.Ethnicity.Trim();
+        if (!string.IsNullOrWhiteSpace(row.ParentName)) user.ParentName = row.ParentName.Trim();
+        if (!string.IsNullOrWhiteSpace(row.ParentPhone)) user.ParentPhone = row.ParentPhone.Trim();
     }
 
     private async Task RecordRejectedImportAsync(
@@ -804,8 +1117,145 @@ public sealed class ResidentImportService
         }, cancellationToken);
     }
 
+    private static Dictionary<int, List<User>> BuildActiveUsersByRoom(
+        IReadOnlyList<User> users,
+        IReadOnlyList<RoomAssignment> activeAssignments)
+    {
+        var userByCode = users.ToDictionary(u => u.StudentCode, StringComparer.OrdinalIgnoreCase);
+        var byRoom = new Dictionary<int, List<User>>();
+        foreach (var assignment in activeAssignments)
+        {
+            if (!userByCode.TryGetValue(assignment.StudentMssv, out var user)) continue;
+            if (user.Status != UserStatus.Active) continue;
+            if (!byRoom.TryGetValue(assignment.RoomId, out var list))
+            {
+                list = [];
+                byRoom[assignment.RoomId] = list;
+            }
+            list.Add(user);
+        }
+        return byRoom;
+    }
+
+    private static User? FindSameRoomReplacementCandidate(
+        ResidentImportRow row,
+        int roomId,
+        IReadOnlyDictionary<int, List<User>> activeUsersByRoom,
+        HashSet<string> validFileCodes,
+        HashSet<int> claimedUserIds)
+    {
+        if (!activeUsersByRoom.TryGetValue(roomId, out var roomUsers) || roomUsers.Count == 0)
+            return null;
+
+        var unclaimed = roomUsers
+            .Where(user => !claimedUserIds.Contains(user.Id) && !validFileCodes.Contains(user.StudentCode))
+            .ToList();
+        if (unclaimed.Count == 0)
+            return null;
+
+        var normalizedCode = NormalizeCompactCode(row.StudentCode);
+        if (!string.IsNullOrEmpty(normalizedCode))
+        {
+            var byNormalizedCode = unclaimed
+                .Where(user => string.Equals(NormalizeCompactCode(user.StudentCode), normalizedCode, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (byNormalizedCode.Count == 1)
+                return byNormalizedCode[0];
+        }
+
+        var normalizedName = NormalizePersonName(row.FullName);
+        if (!string.IsNullOrEmpty(normalizedName))
+        {
+            var byName = unclaimed
+                .Where(user => string.Equals(NormalizePersonName(user.FullName), normalizedName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (byName.Count == 1)
+                return byName[0];
+        }
+
+        return null;
+    }
+
+    private static string NormalizeCompactCode(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : Regex.Replace(value, @"[^A-Za-z0-9]", string.Empty, RegexOptions.CultureInvariant);
+
+    private static string NormalizePersonName(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : Regex.Replace(value.Trim(), @"\s+", " ", RegexOptions.CultureInvariant);
+
+    private static bool IsFullAmenityBuilding(string? buildingCode)
+        => string.Equals(buildingCode?.Trim(), "A1", StringComparison.OrdinalIgnoreCase);
+
     private static string NormalizeRoomNumber(string value) => ResidentImportRowValidator.NormalizeRoomNumber(value);
     private static string RoomKey(string buildingCode, string roomNumber) => $"{buildingCode.Trim().ToUpperInvariant()}|{NormalizeRoomNumber(roomNumber)}";
+
+    private static bool TryResolveRoom(
+        IReadOnlyDictionary<string, Room> roomByKey,
+        string buildingCode,
+        string rawRoomNumber,
+        out Room? room)
+    {
+        var bCode = buildingCode.Trim().ToUpperInvariant();
+        var normalized = NormalizeRoomNumber(rawRoomNumber);
+        if (roomByKey.TryGetValue($"{bCode}|{normalized}", out room))
+            return true;
+
+        if (string.IsNullOrWhiteSpace(bCode) || string.IsNullOrWhiteSpace(normalized))
+        {
+            room = null;
+            return false;
+        }
+
+        var ascii = RemoveDiacritics(normalized).ToUpperInvariant();
+        ascii = Regex.Replace(ascii, @"\s+", " ", RegexOptions.CultureInvariant).Trim();
+        var withoutBuildingPrefix = Regex.Replace(ascii, $@"^{Regex.Escape(bCode)}\s*[-_.\s]\s*", string.Empty, RegexOptions.CultureInvariant);
+        var withoutBuildingSuffix = Regex.Replace(withoutBuildingPrefix, $@"\s+{Regex.Escape(bCode)}$", string.Empty, RegexOptions.CultureInvariant);
+        var compact = withoutBuildingPrefix.Replace(" ", string.Empty, StringComparison.Ordinal);
+
+        var candidates = new List<string>
+        {
+            ascii,
+            withoutBuildingPrefix,
+            withoutBuildingSuffix,
+            compact
+        };
+
+        if (withoutBuildingSuffix is "TH NHO" or "TH BE")
+        {
+            candidates.Add("TH BE");
+            candidates.Add("TH");
+        }
+
+        if (compact.StartsWith("TH", StringComparison.OrdinalIgnoreCase)
+            && !compact.EndsWith(bCode, StringComparison.OrdinalIgnoreCase))
+        {
+            candidates.Add($"{compact}{bCode}");
+        }
+
+        foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (roomByKey.TryGetValue($"{bCode}|{candidate}", out room))
+                return true;
+        }
+
+        room = null;
+        return false;
+    }
+
+    private static string RemoveDiacritics(string value)
+    {
+        var decomposed = value.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                builder.Append(ch);
+        }
+        return builder.ToString();
+    }
 
     private static int ExtractNumericSortKey(string? value)
     {

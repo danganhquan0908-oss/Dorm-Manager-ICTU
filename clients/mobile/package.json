@@ -1,0 +1,27 @@
+{
+  "name": "dormfix-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DormFix KTX Mobile App (Capacitor Android & iOS)",
+  "scripts": {
+    "prepare:web": "node ./scripts/prepare-web.mjs",
+    "configure:android": "node ./scripts/configure-android.mjs",
+    "sync": "node ./scripts/prepare-web.mjs && npx cap sync && node ./scripts/configure-android.mjs",
+    "sync:android": "node ./scripts/prepare-web.mjs && npx cap sync android && node ./scripts/configure-android.mjs",
+    "android:open": "npx cap open android",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "^7.0.1",
+    "@capacitor/browser": "^7.0.1",
+    "@capacitor/camera": "^7.0.1",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/splash-screen": "^7.0.1",
+    "@capacitor/status-bar": "^7.0.1",
+    "@microsoft/signalr": "^8.0.7"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/cli": "^7.4.3"
+  }
+}

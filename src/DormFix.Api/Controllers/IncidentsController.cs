@@ -44,14 +44,18 @@ public class IncidentsController : ControllerBase
         _logger = logger;
     }
 
+    private static readonly TimeSpan VietnamUtcOffset = TimeSpan.FromHours(7);
+
     /// <summary>
     /// Retrieves a list of incident reports matching query filters.
     /// Wardens have visibility across all dormitories; Students view tickets for their account or room.
-    /// Ordered by priority (Emergency/Critical -> High -> Normal) and timestamp.
+    /// Supports optional scope=active|history, closedWithinDays, year/month (Vietnam UTC+7 close date),
+    /// room search, and pagination while preserving backward compatibility.
     /// </summary>
     [HttpGet]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<List<IncidentDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetIncidents(
         [FromQuery] int? roomId,
         [FromQuery] int? reporterId,
@@ -59,8 +63,32 @@ public class IncidentsController : ControllerBase
         [FromQuery] PriorityLevel? priority,
         [FromQuery] string? buildingCode,
         [FromQuery] bool? isEmergency,
-        [FromQuery] string? search)
+        [FromQuery] string? search,
+        [FromQuery] string? scope = null,
+        [FromQuery] int? closedWithinDays = null,
+        [FromQuery] int? year = null,
+        [FromQuery] int? month = null,
+        [FromQuery] string? room = null,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
+        CancellationToken cancellationToken = default)
     {
+        var normalizedScope = string.IsNullOrWhiteSpace(scope) ? null : scope.Trim().ToLowerInvariant();
+        if (normalizedScope is not null and not "active" and not "history")
+        {
+            return BadRequest(ApiResponse.Fail("Tham số scope chỉ hỗ trợ 'active' hoặc 'history'."));
+        }
+
+        if (month.HasValue && (month.Value < 1 || month.Value > 12))
+        {
+            return BadRequest(ApiResponse.Fail("Tham số month phải nằm trong khoảng từ 1 đến 12."));
+        }
+
+        if (year.HasValue && (year.Value < 2000 || year.Value > 2100))
+        {
+            return BadRequest(ApiResponse.Fail("Tham số year không hợp lệ."));
+        }
+
         var isWarden = User.IsInRole(UserRole.Warden.ToString()) || User.IsInRole(UserRole.SuperAdmin.ToString());
         var currentStudentCode = User.FindFirst("student_code")?.Value;
 
@@ -79,7 +107,7 @@ public class IncidentsController : ControllerBase
         if (!isWarden)
         {
             var assignment = await _context.RoomAssignments.AsNoTracking()
-                .FirstOrDefaultAsync(item => item.StudentMssv == currentStudentCode && item.Status == RoomAssignmentStatus.Active);
+                .FirstOrDefaultAsync(item => item.StudentMssv == currentStudentCode && item.Status == RoomAssignmentStatus.Active, cancellationToken);
             query = assignment is null
                 ? query.Where(i => i.Reporter != null && i.Reporter.StudentCode == currentStudentCode)
                 : query.Where(i => (i.Reporter != null && i.Reporter.StudentCode == currentStudentCode) || i.RoomId == assignment.RoomId);
@@ -112,7 +140,13 @@ public class IncidentsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(buildingCode))
         {
-            query = query.Where(i => i.Room != null && i.Room.Building != null && i.Room.Building.Code.ToLower() == buildingCode.ToLower());
+            var normalizedBuilding = buildingCode.Trim().ToLower();
+            query = query.Where(i => i.Room != null && i.Room.Building != null && i.Room.Building.Code.ToLower() == normalizedBuilding);
+        }
+
+        if (!string.IsNullOrWhiteSpace(room))
+        {
+            query = ApplyRoomQueryFilter(query, room, !string.IsNullOrWhiteSpace(buildingCode));
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -121,18 +155,133 @@ public class IncidentsController : ControllerBase
             query = query.Where(i =>
                 i.TicketCode.ToLower().Contains(s) ||
                 i.Description.ToLower().Contains(s) ||
-                (i.Room != null && i.Room.RoomNumber.ToLower().Contains(s)));
+                (i.Room != null && i.Room.RoomNumber.ToLower().Contains(s)) ||
+                (i.Room != null && i.Room.Building != null && i.Room.Building.Code.ToLower().Contains(s)));
         }
 
-        // Ordered by Emergency flag, then FinalPriority (1: Critical, 2: High, 3: Normal), then CreatedAt desc
-        var incidents = await query
-            .OrderByDescending(i => i.IsEmergency)
-            .ThenBy(i => i.FinalPriority)
-            .ThenByDescending(i => i.CreatedAt)
-            .ToListAsync();
+        // Scope filtering applies only to Warden/SuperAdmin views; Students always retain full room history.
+        if (isWarden && normalizedScope == "active")
+        {
+            var windowDays = closedWithinDays.HasValue && closedWithinDays.Value > 0 ? closedWithinDays.Value : 3;
+            var cutoffUtc = DateTime.UtcNow.AddDays(-windowDays);
+            query = query.Where(i =>
+                (i.Status != IncidentStatus.Closed && i.Status != IncidentStatus.Rejected) ||
+                ((i.ClosedAt ?? i.UpdatedAt ?? i.CreatedAt) >= cutoffUtc));
+        }
+        else if (isWarden && normalizedScope == "history")
+        {
+            query = query.Where(i => i.Status == IncidentStatus.Closed || i.Status == IncidentStatus.Rejected);
+            if (year.HasValue || month.HasValue)
+            {
+                var targetYear = year ?? (DateTime.UtcNow + VietnamUtcOffset).Year;
+                var (startUtc, endUtc) = GetVietnamMonthRangeUtc(targetYear, month);
+                query = query.Where(i =>
+                    (i.ClosedAt ?? i.UpdatedAt ?? i.CreatedAt) >= startUtc &&
+                    (i.ClosedAt ?? i.UpdatedAt ?? i.CreatedAt) < endUtc);
+            }
+        }
+
+        IOrderedQueryable<IncidentReport> orderedQuery = isWarden && normalizedScope == "history"
+            ? query
+                .OrderByDescending(i => i.ClosedAt ?? i.UpdatedAt ?? i.CreatedAt)
+                .ThenByDescending(i => i.Id)
+            : query
+                .OrderByDescending(i => i.IsEmergency)
+                .ThenBy(i => i.FinalPriority)
+                .ThenByDescending(i => i.CreatedAt);
+
+        IQueryable<IncidentReport> finalQuery = orderedQuery;
+        if (page.HasValue || pageSize.HasValue)
+        {
+            var safePage = Math.Max(1, page ?? 1);
+            var safePageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+            finalQuery = finalQuery.Skip((safePage - 1) * safePageSize).Take(safePageSize);
+        }
+
+        var incidents = await finalQuery.ToListAsync(cancellationToken);
 
         var dtos = incidents.Select(MapToDto).ToList();
         return Ok(ApiResponse<List<IncidentDto>>.Ok(dtos));
+    }
+
+    /// <summary>
+    /// Returns current-month completion KPI metrics (Vietnam UTC+7) and count of archived tickets older than the active window.
+    /// </summary>
+    [HttpGet("summary")]
+    [Authorize(Roles = "Warden,SuperAdmin")]
+    [ProducesResponseType(typeof(ApiResponse<IncidentSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetIncidentSummary(
+        [FromQuery] int? closedWithinDays = null,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var nowVn = nowUtc + VietnamUtcOffset;
+        var (monthStartUtc, monthEndUtc) = GetVietnamMonthRangeUtc(nowVn.Year, nowVn.Month);
+        var windowDays = closedWithinDays.HasValue && closedWithinDays.Value > 0 ? closedWithinDays.Value : 3;
+        var cutoffUtc = nowUtc.AddDays(-windowDays);
+
+        var rows = await _context.IncidentReports
+            .AsNoTracking()
+            .Select(i => new
+            {
+                i.Status,
+                i.CreatedAt,
+                i.ClosedAt,
+                i.UpdatedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        var totalThisMonth = 0;
+        var resolvedThisMonth = 0;
+        var archivedClosedCount = 0;
+
+        foreach (var row in rows)
+        {
+            var effectiveClosedUtc = NormalizeUtc(row.ClosedAt ?? row.UpdatedAt ?? row.CreatedAt);
+            var createdUtc = NormalizeUtc(row.CreatedAt);
+
+            if (row.Status is IncidentStatus.Closed or IncidentStatus.Rejected)
+            {
+                if (effectiveClosedUtc < cutoffUtc)
+                {
+                    archivedClosedCount++;
+                }
+            }
+
+            if (row.Status == IncidentStatus.Rejected)
+            {
+                continue;
+            }
+
+            var createdInMonth = createdUtc >= monthStartUtc && createdUtc < monthEndUtc;
+            var isOpenCarryover = row.Status is IncidentStatus.Pending or IncidentStatus.InProgress or IncidentStatus.Fixed;
+            var closedInMonth = row.Status == IncidentStatus.Closed && effectiveClosedUtc >= monthStartUtc && effectiveClosedUtc < monthEndUtc;
+
+            if (createdInMonth || isOpenCarryover || closedInMonth)
+            {
+                totalThisMonth++;
+                if (row.Status is IncidentStatus.Fixed or IncidentStatus.Closed)
+                {
+                    resolvedThisMonth++;
+                }
+            }
+        }
+
+        var rate = totalThisMonth > 0
+            ? (int)Math.Round(resolvedThisMonth * 100.0 / totalThisMonth, MidpointRounding.AwayFromZero)
+            : 0;
+
+        var summary = new IncidentSummaryDto
+        {
+            Year = nowVn.Year,
+            Month = nowVn.Month,
+            TotalThisMonth = totalThisMonth,
+            ResolvedThisMonth = resolvedThisMonth,
+            ResolvedRatePercent = rate,
+            ArchivedClosedCount = archivedClosedCount
+        };
+
+        return Ok(ApiResponse<IncidentSummaryDto>.Ok(summary));
     }
 
     /// <summary>
@@ -425,6 +574,105 @@ public class IncidentsController : ControllerBase
     // ==========================================
     // Private Helpers
     // ==========================================
+
+    private static (DateTime StartUtc, DateTime EndUtc) GetVietnamMonthRangeUtc(int year, int? month)
+    {
+        var startLocal = month.HasValue
+            ? new DateTime(year, month.Value, 1, 0, 0, 0, DateTimeKind.Unspecified)
+            : new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var endLocal = month.HasValue ? startLocal.AddMonths(1) : startLocal.AddYears(1);
+
+        var startUtc = DateTime.SpecifyKind(startLocal - VietnamUtcOffset, DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(endLocal - VietnamUtcOffset, DateTimeKind.Utc);
+        return (startUtc, endUtc);
+    }
+
+    private static DateTime NormalizeUtc(DateTime value)
+    {
+        return value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
+    }
+
+    private static bool IsBuildingCodeToken(string token)
+    {
+        if (token.Length < 2 || token[0] != 'a')
+        {
+            return false;
+        }
+
+        for (var idx = 1; idx < token.Length; idx++)
+        {
+            if (!char.IsDigit(token[idx]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string StripRoomPrefix(string token)
+    {
+        if (token.StartsWith("p.", StringComparison.Ordinal) && token.Length > 2 && char.IsDigit(token[2]))
+        {
+            return token[2..];
+        }
+
+        if (token.StartsWith('p') && token.Length > 1 && char.IsDigit(token[1]))
+        {
+            return token[1..];
+        }
+
+        return token;
+    }
+
+    private static IQueryable<IncidentReport> ApplyRoomQueryFilter(
+        IQueryable<IncidentReport> query,
+        string roomInput,
+        bool hasExplicitBuilding)
+    {
+        var tokens = roomInput
+            .Trim()
+            .ToLowerInvariant()
+            .Split([' ', '-', '·', '/', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var token in tokens)
+        {
+            if (token is "tòa" or "toa" or "phòng" or "phong")
+            {
+                continue;
+            }
+
+            if (IsBuildingCodeToken(token))
+            {
+                var buildingToken = token;
+                query = query.Where(i => i.Room != null && i.Room.Building != null && i.Room.Building.Code.ToLower() == buildingToken);
+                continue;
+            }
+
+            var rawToken = token;
+            var strippedToken = StripRoomPrefix(rawToken);
+            if (!string.Equals(strippedToken, rawToken, StringComparison.Ordinal))
+            {
+                query = query.Where(i =>
+                    i.TicketCode.ToLower().Contains(rawToken) ||
+                    (i.Room != null && (i.Room.RoomNumber.ToLower().Contains(rawToken) || i.Room.RoomNumber.ToLower().Contains(strippedToken))));
+            }
+            else
+            {
+                query = query.Where(i =>
+                    i.TicketCode.ToLower().Contains(rawToken) ||
+                    (i.Room != null && i.Room.RoomNumber.ToLower().Contains(rawToken)));
+            }
+        }
+
+        _ = hasExplicitBuilding;
+        return query;
+    }
 
     private int GetCurrentUserId()
     {

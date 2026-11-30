@@ -10,6 +10,8 @@ public sealed class RoomMapDto
     public int Capacity { get; init; }
     public int CurrentOccupancy { get; init; }
     public int AvailableCapacity => Math.Max(0, Capacity - CurrentOccupancy);
+    public bool HasAirConditioner { get; init; }
+    public bool HasWaterHeater { get; init; }
     public string Status { get; init; } = string.Empty;
     public IReadOnlyList<RoomResidentDto> Residents { get; init; } = Array.Empty<RoomResidentDto>();
 }

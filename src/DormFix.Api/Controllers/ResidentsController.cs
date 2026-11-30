@@ -143,7 +143,7 @@ public sealed class ResidentsController : ControllerBase
         return Ok(ApiResponse<IReadOnlyList<RoomMapDto>>.Ok(rooms));
     }
 
-    /// <summary>Transfers a resident to a room with capacity and gender checks.</summary>
+    /// <summary>Transfers a resident to a room with capacity checks.</summary>
     [HttpPost("transfer")]
     [Authorize(Roles = "Warden,SuperAdmin")]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status200OK)]

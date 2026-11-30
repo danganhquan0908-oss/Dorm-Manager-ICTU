@@ -16,7 +16,7 @@ public class TokenService : ITokenService
         _configuration = configuration;
     }
 
-    public (string Token, DateTime ExpiresAt) GenerateToken(User user)
+    public (string Token, DateTime ExpiresAt) GenerateToken(User user, bool bypassPasswordChange = false)
     {
         ArgumentNullException.ThrowIfNull(user);
 
@@ -32,6 +32,7 @@ public class TokenService : ITokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var expiresAt = DateTime.UtcNow.AddHours(expiryHours);
+        var mustChangePassword = !bypassPasswordChange && user.MustChangePassword;
 
         var claims = new List<Claim>
         {
@@ -41,7 +42,8 @@ public class TokenService : ITokenService
             new("student_code", user.StudentCode),
             new("role", user.Role.ToString()),
             new("security_stamp", user.SecurityStamp),
-            new("must_change_password", user.MustChangePassword ? "true" : "false")
+            new("must_change_password", mustChangePassword ? "true" : "false"),
+            new("auth_method", bypassPasswordChange ? "microsoft" : "password")
         };
 
         var tokenDescriptor = new SecurityTokenDescriptor

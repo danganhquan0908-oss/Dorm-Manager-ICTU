@@ -5,974 +5,1324 @@
   "buildings": [
     {
       "code": "A1",
-      "name": "Tòa A1 (Ký túc xá Nam - Nữ)",
+      "name": "Tòa A1",
       "area": "South",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "P1",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P2",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P3",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P4",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P5",
           "floor": 1,
-          "capacity": 2
+          "capacity": 2,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P6",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P7",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P8",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P9",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P10",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P11",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P12",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P13",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P14",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P15",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P16",
           "floor": 3,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P17",
           "floor": 3,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P18",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A2",
-      "name": "Tòa A2 (Ký túc xá Nữ)",
+      "name": "Tòa A2",
       "area": "South",
-      "designatedGender": "Female",
       "rooms": [
         {
           "roomNumber": "P19",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P20",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P21",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P22",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P23",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P24",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P25",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P26",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P27",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P28",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P29",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P30",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P31",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P32",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P33",
           "floor": 3,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P34",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P35",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P36",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A3",
-      "name": "Tòa A3 (Ký túc xá Nữ)",
+      "name": "Tòa A3",
       "area": "South",
-      "designatedGender": "Female",
       "rooms": [
         {
-          "roomNumber": "TH",
+          "roomNumber": "TH TO",
           "floor": 0,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
+        },
+        {
+          "roomNumber": "TH BE",
+          "floor": 0,
+          "capacity": 3,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P37",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P38",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P39",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P40",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P41",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P42",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P43",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P44",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P45",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P46",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P47",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P48",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A4",
-      "name": "Tòa A4 (Ký túc xá Nam - Nữ)",
+      "name": "Tòa A4",
       "area": "South",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "TH1A4",
           "floor": 0,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "TH2A4",
           "floor": 0,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
-          "roomNumber": "TH",
+          "roomNumber": "TH BE",
           "floor": 0,
-          "capacity": 3
+          "capacity": 3,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P49",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P50",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P51",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P52",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P53",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P54",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P55",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P56",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P57",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P58",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P59",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P60",
           "floor": 2,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         }
       ]
     },
     {
       "code": "A5",
-      "name": "Tòa A5 (Ký túc xá Nam - Nữ)",
+      "name": "Tòa A5",
       "area": "South",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "THA5",
           "floor": 0,
-          "capacity": 5
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P61",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P62",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P63",
           "floor": 1,
-          "capacity": 4
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P64",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P65",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P66",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P67",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P68",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P69",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P70",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P71",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P72",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A6",
-      "name": "Tòa A6 (Ký túc xá Nam - Nữ)",
+      "name": "Tòa A6",
       "area": "South",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "TH1A6",
           "floor": 0,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "TH2",
           "floor": 0,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
-          "roomNumber": "TH",
+          "roomNumber": "TH BE",
           "floor": 0,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P73",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P74",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P75",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P76",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P77",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P78",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P79",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P80",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P81",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P82",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P83",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P84",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         }
       ]
     },
     {
       "code": "A7",
-      "name": "Tòa A7 (Ký túc xá Nam - Nữ)",
+      "name": "Tòa A7",
       "area": "North",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "TH",
           "floor": 0,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P85",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P86",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P87",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P90",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P91",
           "floor": 1,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P92",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P93",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P98",
           "floor": 2,
-          "capacity": 3
+          "capacity": 3,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P99",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P102",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P104",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P105",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P109",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P110",
           "floor": 3,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P112",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P113",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P114",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A8",
-      "name": "Tòa A8 (Ký túc xá Nam)",
+      "name": "Tòa A8",
       "area": "North",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "P150",
           "floor": 1,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P151",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P152",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P153",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P154",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P155",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P156",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P157",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P158",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P159",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P160",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P161",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P162",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         }
       ]
     },
     {
       "code": "A9",
-      "name": "Tòa A9 (Ký túc xá Nam)",
+      "name": "Tòa A9",
       "area": "North",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "P163",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P164",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P165",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P166",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P167",
           "floor": 1,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P168",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P169",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P170",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P171",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P172",
           "floor": 2,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P173",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P174",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P175",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P176",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P177",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P178",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P179",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P180",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         }
       ]
     },
     {
       "code": "A10",
-      "name": "Tòa A10 (Ký túc xá Nam)",
+      "name": "Tòa A10",
       "area": "North",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "P181",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P182",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P183",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P184",
           "floor": 1,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P185",
           "floor": 1,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P186",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P187",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P188",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P189",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P190",
           "floor": 2,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P191",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P192",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P193",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P194",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P195",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P196",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P197",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P198",
           "floor": 3,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         }
       ]
     },
     {
       "code": "A11",
-      "name": "Tòa A11 (Ký túc xá Nam)",
+      "name": "Tòa A11",
       "area": "North",
-      "designatedGender": "Male",
       "rooms": [
         {
           "roomNumber": "P199",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P200",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P201",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P202",
           "floor": 1,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P203",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P204",
           "floor": 1,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P205",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P206",
           "floor": 2,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P207",
           "floor": 2,
-          "capacity": 4
+          "capacity": 4,
+          "hasAirConditioner": false,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P208",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P209",
           "floor": 2,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P210",
           "floor": 2,
-          "capacity": 8
+          "capacity": 8,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P211",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         },
         {
           "roomNumber": "P212",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P213",
           "floor": 3,
-          "capacity": 7
+          "capacity": 7,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P214",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P215",
           "floor": 3,
-          "capacity": 5
+          "capacity": 5,
+          "hasAirConditioner": false,
+          "hasWaterHeater": false
         },
         {
           "roomNumber": "P216",
           "floor": 3,
-          "capacity": 6
+          "capacity": 6,
+          "hasAirConditioner": true,
+          "hasWaterHeater": true
         }
       ]
     }

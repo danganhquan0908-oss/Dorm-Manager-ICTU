@@ -13,6 +13,10 @@ internal static class PlaywrightTestDataSeeder
     {
         if (await context.Users.AnyAsync(cancellationToken)) return;
 
+        var seedPassword = Environment.GetEnvironmentVariable("DormFix__Testing__SeedPassword");
+        if (string.IsNullOrWhiteSpace(seedPassword))
+            throw new InvalidOperationException("Set DormFix__Testing__SeedPassword for isolated Playwright test seeding.");
+
         var buildings = Enumerable.Range(1, 11).Select(index => new Building
         {
             Code = $"A{index}",
@@ -37,9 +41,9 @@ internal static class PlaywrightTestDataSeeder
 
         var studentRoom = buildings[0].Rooms.Single();
         var otherStudentRoom = buildings[1].Rooms.Single();
-        var warden = CreateUser("QS001", "Quản sinh E2E", "KTX@2026", UserRole.Warden, null);
-        var student = CreateUser("20210001", "Nguyễn Văn A", "KTX@2026", UserRole.Student, studentRoom.Id, Gender.Male);
-        var otherStudent = CreateUser("20224567", "Trần Văn B", "KTX@2026", UserRole.Student, otherStudentRoom.Id, Gender.Female);
+        var warden = CreateUser("QS001", "Quản sinh E2E", seedPassword, UserRole.Warden, null);
+        var student = CreateUser("20210001", "Nguyễn Văn A", seedPassword, UserRole.Student, studentRoom.Id, Gender.Male);
+        var otherStudent = CreateUser("20224567", "Trần Văn B", seedPassword, UserRole.Student, otherStudentRoom.Id, Gender.Female);
         context.Users.AddRange(warden, student, otherStudent);
         context.RoomAssignments.AddRange(
             CreateAssignment(student, studentRoom),

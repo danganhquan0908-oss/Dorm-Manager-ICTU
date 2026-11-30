@@ -1,0 +1,42 @@
+﻿services:
+  # ==========================================
+  # PostgreSQL Database Server for DormFix
+  # ==========================================
+  dormfix-db:
+    image: postgres:16-alpine
+    container_name: dormfix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dormfix_db}
+      POSTGRES_USER: ${POSTGRES_USER:-dormfix_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in database/.env}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "5432:5432"
+    volumes:
+      - dormfix_pgdata:/var/lib/postgresql/data
+      - ./schema_postgresql.sql:/docker-entrypoint-initdb.d/01_schema_and_seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dormfix_user} -d ${POSTGRES_DB:-dormfix_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ==========================================
+  # pgAdmin 4 Web GUI (Optional local management)
+  # ==========================================
+  dormfix-pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: dormfix-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:?Set PGADMIN_DEFAULT_EMAIL in database/.env}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD in database/.env}
+    ports:
+      - "5050:80"
+    depends_on:
+      - dormfix-db
+
+volumes:
+  dormfix_pgdata:
+    driver: local

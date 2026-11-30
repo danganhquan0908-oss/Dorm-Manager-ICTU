@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { createEphemeralStrongPassword, getE2ePassword } from './e2e-config';
 
-const password = 'KTX@2026';
+const password = getE2ePassword();
 
 test('anonymous users are blocked from protected account and incident endpoints', async ({ request }) => {
   const attempts = [
@@ -14,7 +15,7 @@ test('anonymous users are blocked from protected account and incident endpoints'
     }),
     request.post('/api/sos/trigger', { data: { sosType: 3 } }),
     request.post('/api/auth/reset-password', {
-      data: { studentCode: '20224567', newPassword: 'TemporaryAuditPass123!' },
+      data: { studentCode: '20224567', newPassword: createEphemeralStrongPassword() },
     }),
     request.put('/api/incidents/1/status', {
       data: { newStatus: 2, note: 'Authorization audit', rowVersion: '' },
@@ -32,7 +33,7 @@ test('students cannot use warden-only password or incident management operations
   const responses = await Promise.all([
     request.post('/api/auth/reset-password', {
       headers,
-      data: { studentCode: '20224567', newPassword: 'TemporaryAuditPass123!' },
+      data: { studentCode: '20224567', newPassword: createEphemeralStrongPassword() },
     }),
     request.get('/api/residents/buildings/A1/rooms', { headers }),
     request.post('/api/residents/checkout', {

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,8 @@ import { join, relative, resolve, sep } from 'node:path';
 const temporaryRoot = resolve(tmpdir());
 const databasePath = join(temporaryRoot, `dormfix-playwright-${randomUUID()}.db`);
 const attachmentsDir = join(temporaryRoot, `dormfix-playwright-attachments-${randomUUID()}`);
+const e2ePassword = process.env.DORMFIX_E2E_PASSWORD ?? `E2e@${randomBytes(12).toString('base64url')}1aA`;
+const e2eSePayWebhookKey = process.env.DORMFIX_E2E_SEPAY_KEY ?? `e2e-sepay-${randomBytes(16).toString('hex')}`;
 const pathFromTemporaryRoot = relative(temporaryRoot, resolve(databasePath));
 const attachmentsFromTemporaryRoot = relative(temporaryRoot, resolve(attachmentsDir));
 if (
@@ -29,6 +31,8 @@ try {
           ...process.env,
           DORMFIX_PLAYWRIGHT_DB_PATH: databasePath,
           DORMFIX_PLAYWRIGHT_ATTACHMENTS_DIR: attachmentsDir,
+          DORMFIX_E2E_PASSWORD: e2ePassword,
+          DORMFIX_E2E_SEPAY_KEY: e2eSePayWebhookKey,
         },
         stdio: 'inherit',
         windowsHide: true,

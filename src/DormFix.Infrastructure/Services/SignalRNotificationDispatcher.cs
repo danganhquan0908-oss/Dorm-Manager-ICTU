@@ -1,4 +1,7 @@
+using DormFix.Application.DTOs.Billing;
 using DormFix.Application.DTOs.Incidents;
+using DormFix.Application.DTOs.Notices;
+using DormFix.Application.DTOs.Parking;
 using DormFix.Application.Interfaces;
 using DormFix.Infrastructure.Hubs;
 using Microsoft.AspNetCore.SignalR;
@@ -117,6 +120,138 @@ public class SignalRNotificationDispatcher : INotificationDispatcher
         catch (Exception exception)
         {
             _logger.LogError(exception, "SOS {SosId} status was persisted but SignalR dispatch failed.", alert.Id);
+        }
+    }
+
+    public async Task DispatchUtilityBillSettledAsync(RoomUtilityBillDto bill, IReadOnlyCollection<string> activeStudentCodes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(bill);
+        try
+        {
+            await _hubContext.Clients.Group(IncidentHub.WardensGroup)
+                .SendAsync("UtilityBillSettled", bill, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(bill.BuildingCode) && !string.IsNullOrWhiteSpace(bill.RoomNumber))
+            {
+                await _hubContext.Clients.Group(IncidentHub.GetRoomGroup(bill.BuildingCode, bill.RoomNumber))
+                    .SendAsync("UtilityBillSettled", bill, cancellationToken);
+            }
+
+            foreach (var studentCode in activeStudentCodes.Where(code => !string.IsNullOrWhiteSpace(code)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                await _hubContext.Clients.Group(IncidentHub.GetStudentGroup(studentCode))
+                    .SendAsync("UtilityBillSettled", bill, cancellationToken);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Utility bill {BillId} was settled but SignalR broadcast failed.", bill.Id);
+        }
+    }
+
+    public async Task DispatchParkingRenewalSettledAsync(ParkingContractDto contract, ParkingRenewalRequestDto renewal, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        ArgumentNullException.ThrowIfNull(renewal);
+
+        try
+        {
+            var payload = new ParkingRenewalSettledNotificationDto
+            {
+                Contract = contract,
+                Renewal = renewal
+            };
+
+            await _hubContext.Clients.Group(IncidentHub.ParkingStaffGroup)
+                .SendAsync("ParkingRenewalSettled", payload, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(contract.StudentMssv))
+            {
+                await _hubContext.Clients.Group(IncidentHub.GetStudentGroup(contract.StudentMssv))
+                    .SendAsync("ParkingRenewalSettled", payload, cancellationToken);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Parking renewal {RenewalId} was settled but SignalR broadcast failed.", renewal.Id);
+        }
+    }
+
+    public async Task DispatchVehicleChangeSubmittedAsync(VehicleChangeRequestDto changeRequest, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changeRequest);
+        try
+        {
+            await _hubContext.Clients.Group(IncidentHub.ParkingStaffGroup)
+                .SendAsync("VehicleChangeSubmitted", changeRequest, cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Vehicle change request {RequestId} was persisted but SignalR broadcast failed.", changeRequest.Id);
+        }
+    }
+
+    public async Task DispatchVehicleChangeReviewedAsync(VehicleChangeRequestDto changeRequest, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(changeRequest);
+        try
+        {
+            await _hubContext.Clients.Group(IncidentHub.ParkingStaffGroup)
+                .SendAsync("VehicleChangeReviewed", changeRequest, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(changeRequest.StudentMssv))
+            {
+                await _hubContext.Clients.Group(IncidentHub.GetStudentGroup(changeRequest.StudentMssv))
+                    .SendAsync("VehicleChangeReviewed", changeRequest, cancellationToken);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Vehicle change review {RequestId} was persisted but SignalR broadcast failed.", changeRequest.Id);
+        }
+    }
+
+    public async Task DispatchOperationalNoticeChangedAsync(OperationalNoticeDto notice, string eventName, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
+
+        try
+        {
+            await _hubContext.Clients.Group(IncidentHub.WardensGroup)
+                .SendAsync(eventName, notice, cancellationToken);
+
+            if (string.Equals(notice.TargetScope, "ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                await _hubContext.Clients.All.SendAsync(eventName, notice, cancellationToken);
+                return;
+            }
+
+            if (string.Equals(notice.TargetScope, "BUILDINGS", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var code in notice.TargetBuildings.Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    await _hubContext.Clients.Group(IncidentHub.GetBuildingGroup(code))
+                        .SendAsync(eventName, notice, cancellationToken);
+                }
+                return;
+            }
+
+            if (string.Equals(notice.TargetScope, "ROOMS", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var room in notice.TargetRooms)
+                {
+                    if (!string.IsNullOrWhiteSpace(room.BuildingCode) && !string.IsNullOrWhiteSpace(room.RoomNumber))
+                    {
+                        await _hubContext.Clients.Group(IncidentHub.GetRoomGroup(room.BuildingCode, room.RoomNumber))
+                            .SendAsync(eventName, notice, cancellationToken);
+                    }
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Operational notice {NoticeId} was persisted but SignalR broadcast failed.", notice.Id);
         }
     }
 

@@ -6,7 +6,7 @@ Usage:
     python scripts/query_db.py                  # Xem tổng quan tất cả các bảng
     python scripts/query_db.py users 5          # Xem 5 dòng bảng users
     python scripts/query_db.py rooms            # Xem bảng rooms
-    python scripts/query_db.py find DTC255290052# Tìm sinh viên theo MSSV hoặc Tên
+    python scripts/query_db.py find <MSSV>       # Tìm sinh viên theo MSSV hoặc Tên
 """
 
 import sys

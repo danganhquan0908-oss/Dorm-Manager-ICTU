@@ -21,4 +21,11 @@ public class ParkingContract
     public int? RefundedBy { get; set; }
     public User? RefundedByUser { get; set; }
     public string? RefundNote { get; set; }
+    public DateOnly? ExpiryReminderSentForEndDate { get; set; }
+    public DateTime? ExpiryReminderSentAt { get; set; }
+    public DateTime? ExpiryReminderLastAttemptAt { get; set; }
+    public int ExpiryReminderFailureCount { get; set; }
+    public string? ExpiryReminderLastError { get; set; }
+    public ICollection<ParkingRenewalRequest> RenewalRequests { get; set; } = new List<ParkingRenewalRequest>();
+    public ICollection<ParkingRefund> Refunds { get; set; } = new List<ParkingRefund>();
 }

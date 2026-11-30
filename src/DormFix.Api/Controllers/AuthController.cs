@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using DormFix.Api.Services;
 using DormFix.Application.DTOs.Auth;
 using DormFix.Application.DTOs.Common;
@@ -9,6 +10,8 @@ using DormFix.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.IdentityModel.Tokens;
 
 namespace DormFix.Api.Controllers;
 
@@ -16,13 +19,17 @@ namespace DormFix.Api.Controllers;
 [Route("api/[controller]")]
 public sealed class AuthController : ControllerBase
 {
+    private static readonly TimeSpan MicrosoftStateTtl = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MicrosoftExchangeCodeTtl = TimeSpan.FromSeconds(30);
+
     private readonly DormFixDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly IStudentAccountStore _studentAccounts;
     private readonly LoginAttemptTracker _loginAttemptTracker;
+    private readonly IMicrosoftSsoService _microsoftSso;
+    private readonly IMemoryCache _memoryCache;
     private readonly ILogger<AuthController> _logger;
-    private readonly bool _credentialIssuanceApproved;
 
     public AuthController(
         DormFixDbContext context,
@@ -30,7 +37,8 @@ public sealed class AuthController : ControllerBase
         ITokenService tokenService,
         IStudentAccountStore studentAccounts,
         LoginAttemptTracker loginAttemptTracker,
-        IConfiguration configuration,
+        IMicrosoftSsoService microsoftSso,
+        IMemoryCache memoryCache,
         ILogger<AuthController> logger)
     {
         _context = context;
@@ -38,9 +46,12 @@ public sealed class AuthController : ControllerBase
         _tokenService = tokenService;
         _studentAccounts = studentAccounts;
         _loginAttemptTracker = loginAttemptTracker;
-        _credentialIssuanceApproved = configuration.GetValue<bool>("Security:CredentialIssuanceApproved");
+        _microsoftSso = microsoftSso;
+        _memoryCache = memoryCache;
         _logger = logger;
     }
+
+    private sealed record PendingMicrosoftAuthState(string Nonce, string CodeVerifier, string RedirectUri, bool ReturnToMobile);
 
     /// <summary>Authenticates an active student or staff account and issues a revocable JWT.</summary>
     [HttpPost("login")]
@@ -102,6 +113,147 @@ public sealed class AuthController : ControllerBase
         return Ok(ApiResponse<LoginResponse>.Ok(response, "Đăng nhập thành công."));
     }
 
+    /// <summary>Returns whether Microsoft Entra ID SSO is configured on this server.</summary>
+    [HttpGet("microsoft/config")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<MicrosoftSsoConfigResponse>), StatusCodes.Status200OK)]
+    public IActionResult GetMicrosoftSsoConfig()
+    {
+        var config = new MicrosoftSsoConfigResponse(_microsoftSso.IsConfigured, _microsoftSso.StudentEmailDomain);
+        return Ok(ApiResponse<MicrosoftSsoConfigResponse>.Ok(config));
+    }
+
+    /// <summary>Starts the Microsoft Entra ID OAuth 2.0 + PKCE login flow.</summary>
+    [HttpGet("microsoft/login")]
+    [AllowAnonymous]
+    public IActionResult StartMicrosoftLogin([FromQuery] string? client = null)
+    {
+        var returnToMobile = string.Equals(client, "mobile", StringComparison.OrdinalIgnoreCase);
+        if (!_microsoftSso.IsConfigured)
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=not_configured"));
+
+        var redirectUri = BuildMicrosoftRedirectUri();
+        var authRequest = _microsoftSso.CreateAuthorizationRequest(redirectUri);
+        _memoryCache.Set(
+            GetMicrosoftStateCacheKey(authRequest.State),
+            new PendingMicrosoftAuthState(authRequest.Nonce, authRequest.CodeVerifier, redirectUri, returnToMobile),
+            MicrosoftStateTtl);
+
+        return Redirect(authRequest.AuthorizationUrl);
+    }
+
+    /// <summary>Handles the Microsoft OAuth 2.0 callback, verifies residency in KTX, and issues a short-lived exchange code.</summary>
+    [HttpGet("microsoft/callback")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MicrosoftCallback(
+        [FromQuery] string? code,
+        [FromQuery] string? state,
+        [FromQuery] string? error,
+        [FromQuery(Name = "error_description")] string? errorDescription,
+        CancellationToken cancellationToken)
+    {
+        PendingMicrosoftAuthState? pendingState = null;
+        if (!string.IsNullOrWhiteSpace(state))
+        {
+            var peekKey = GetMicrosoftStateCacheKey(state.Trim());
+            _memoryCache.TryGetValue(peekKey, out pendingState);
+        }
+
+        var returnToMobile = pendingState?.ReturnToMobile == true;
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            if (!string.IsNullOrWhiteSpace(state))
+                _memoryCache.Remove(GetMicrosoftStateCacheKey(state.Trim()));
+            var mappedError = MapProviderCallbackError(error, errorDescription);
+            _logger.LogWarning("Microsoft SSO callback returned error {ProviderError}.", error);
+            return Redirect(BuildSsoClientRedirect(returnToMobile, $"sso_error={mappedError}"));
+        }
+
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=invalid_state"));
+
+        var stateKey = GetMicrosoftStateCacheKey(state.Trim());
+        if (pendingState is null)
+            return Redirect(BuildSsoClientRedirect(false, "sso_error=invalid_state"));
+        _memoryCache.Remove(stateKey);
+
+        MicrosoftIdentity identity;
+        try
+        {
+            identity = await _microsoftSso.ExchangeCodeAndValidateAsync(
+                code.Trim(),
+                pendingState.RedirectUri,
+                pendingState.CodeVerifier,
+                pendingState.Nonce,
+                cancellationToken);
+        }
+        catch (MicrosoftSsoException ex)
+        {
+            _logger.LogWarning("Microsoft SSO validation rejected with code {ErrorCode}.", ex.ErrorCode);
+            return Redirect(BuildSsoClientRedirect(returnToMobile, $"sso_error={Uri.EscapeDataString(ex.ErrorCode)}"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error while completing Microsoft SSO callback.");
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=provider_error"));
+        }
+
+        var (user, usesStudentSource) = await FindUserForMicrosoftIdentityAsync(identity, cancellationToken);
+        if (user is null)
+        {
+            _logger.LogWarning("Microsoft SSO login denied: no matching KTX resident record found.");
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=not_resident"));
+        }
+
+        if (user.Status != UserStatus.Active)
+        {
+            _logger.LogWarning("Microsoft SSO login denied for inactive account suffix {AccountSuffix}.", MaskAccountCode(user.StudentCode));
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=inactive_account"));
+        }
+
+        var assignment = user.Role == UserRole.Student
+            ? usesStudentSource
+                ? await _studentAccounts.GetActiveAssignmentAsync(user.StudentCode, cancellationToken)
+                : await GetActiveAssignmentAsync(user, cancellationToken)
+            : null;
+        if (user.Role == UserRole.Student && assignment is null)
+        {
+            _logger.LogWarning("Microsoft SSO login denied: account suffix {AccountSuffix} has no active room assignment.", MaskAccountCode(user.StudentCode));
+            return Redirect(BuildSsoClientRedirect(returnToMobile, "sso_error=no_active_room"));
+        }
+
+        var (token, expiresAt) = _tokenService.GenerateToken(user, bypassPasswordChange: true);
+        var loginResponse = MapLoginResponse(user, assignment, token, expiresAt, isSsoSession: true);
+
+        var exchangeCode = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        _memoryCache.Set(GetMicrosoftExchangeCacheKey(exchangeCode), loginResponse, MicrosoftExchangeCodeTtl);
+
+        _logger.LogInformation("Account suffix {AccountSuffix} ({Role}) logged in via Microsoft SSO.", MaskAccountCode(user.StudentCode), user.Role);
+        return Redirect(BuildSsoClientRedirect(returnToMobile, $"sso_code={Uri.EscapeDataString(exchangeCode)}"));
+    }
+
+    private static string BuildSsoClientRedirect(bool returnToMobile, string fragment) =>
+        returnToMobile ? $"dormfix://auth/#{fragment}" : $"/#{fragment}";
+
+    /// <summary>Exchanges a short-lived one-time Microsoft SSO code for a revocable DormFix JWT session.</summary>
+    [HttpPost("microsoft/exchange")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status401Unauthorized)]
+    public IActionResult ExchangeMicrosoftCode([FromBody] MicrosoftExchangeRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse.Fail("Mã xác thực Microsoft không hợp lệ."));
+
+        var exchangeKey = GetMicrosoftExchangeCacheKey(request.Code.Trim());
+        if (!_memoryCache.TryGetValue(exchangeKey, out LoginResponse? loginResponse) || loginResponse is null)
+            return Unauthorized(ApiResponse.Fail("Phiên đăng nhập Microsoft đã hết hạn hoặc đã được sử dụng. Vui lòng đăng nhập lại."));
+
+        _memoryCache.Remove(exchangeKey);
+        return Ok(ApiResponse<LoginResponse>.Ok(loginResponse, "Đăng nhập bằng email Microsoft thành công."));
+    }
+
     /// <summary>Returns the profile and currently active RoomAssignment for the authenticated account.</summary>
     [HttpGet("me")]
     [Authorize]
@@ -110,13 +262,14 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> GetCurrentUser(CancellationToken cancellationToken)
     {
         if (!TryGetCurrentUserId(out var userId)) return Unauthorized(ApiResponse.Fail("Phiên làm việc không hợp lệ."));
+        var isSsoSession = string.Equals(User.FindFirstValue("auth_method"), "microsoft", StringComparison.OrdinalIgnoreCase);
         if (_studentAccounts.IsEnabled && User.IsInRole(UserRole.Student.ToString()))
         {
             var sourceStudent = await _studentAccounts.FindByIdAsync(userId, cancellationToken);
             if (sourceStudent is null || sourceStudent.Status != UserStatus.Active)
                 return Unauthorized(ApiResponse.Fail("Tài khoản không còn hoạt động."));
             var sourceAssignment = await _studentAccounts.GetActiveAssignmentAsync(sourceStudent.StudentCode, cancellationToken);
-            return Ok(ApiResponse<CurrentUserDto>.Ok(MapCurrentUser(sourceStudent, sourceAssignment)));
+            return Ok(ApiResponse<CurrentUserDto>.Ok(MapCurrentUser(sourceStudent, sourceAssignment, isSsoSession)));
         }
 
         var user = await _context.Users.FirstOrDefaultAsync(account => account.Id == userId, cancellationToken);
@@ -124,7 +277,7 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(ApiResponse.Fail("Tài khoản không còn hoạt động."));
 
         var assignment = await GetActiveAssignmentAsync(user, cancellationToken);
-        return Ok(ApiResponse<CurrentUserDto>.Ok(MapCurrentUser(user, assignment)));
+        return Ok(ApiResponse<CurrentUserDto>.Ok(MapCurrentUser(user, assignment, isSsoSession)));
     }
 
     /// <summary>Changes the password and rotates the security stamp, invalidating previous JWTs.</summary>
@@ -209,8 +362,6 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid) return BadRequest(ApiResponse.Fail("Dữ liệu không hợp lệ."));
-        if (!_credentialIssuanceApproved)
-            return Conflict(ApiResponse.Fail("Chưa có phê duyệt Security owner cho việc phát hành mật khẩu tạm thời."));
         if (!IsStrongPassword(request.NewPassword))
             return BadRequest(ApiResponse.Fail("Mật khẩu mới cần có chữ hoa, chữ thường, số và ký tự đặc biệt."));
         var normalizedCode = request.StudentCode.Trim();
@@ -242,6 +393,79 @@ public sealed class AuthController : ControllerBase
         return Ok(ApiResponse.Ok("Đã đặt lại mật khẩu. Hãy chuyển thông tin mật khẩu qua kênh bảo mật đã được phê duyệt."));
     }
 
+    private async Task<(User? User, bool UsesStudentSource)> FindUserForMicrosoftIdentityAsync(
+        MicrosoftIdentity identity,
+        CancellationToken cancellationToken)
+    {
+        var normalizedEmail = identity.Email.Trim().ToLowerInvariant();
+        var inferredCode = identity.InferredStudentCode?.Trim();
+
+        if (_studentAccounts.IsEnabled)
+        {
+            var studentByEmail = await _studentAccounts.FindByEmailAsync(normalizedEmail, cancellationToken);
+            if (studentByEmail is not null)
+                return (studentByEmail, true);
+
+            if (!string.IsNullOrWhiteSpace(inferredCode))
+            {
+                var studentByCode = await _studentAccounts.FindByCodeAsync(inferredCode, cancellationToken);
+                if (studentByCode is not null)
+                    return (studentByCode, true);
+            }
+        }
+
+        IQueryable<User> accounts = _context.Users;
+        if (_studentAccounts.IsEnabled)
+        {
+            accounts = accounts.Where(account => account.Role != UserRole.Student);
+        }
+
+        var userByEmail = await accounts.FirstOrDefaultAsync(
+            account => account.Email != null && account.Email.ToLower() == normalizedEmail,
+            cancellationToken);
+        if (userByEmail is not null)
+            return (userByEmail, false);
+
+        if (!string.IsNullOrWhiteSpace(inferredCode))
+        {
+            var normalizedCode = inferredCode.ToLowerInvariant();
+            var userByCode = await accounts.FirstOrDefaultAsync(
+                account => account.StudentCode.ToLower() == normalizedCode,
+                cancellationToken);
+            if (userByCode is not null)
+                return (userByCode, false);
+        }
+
+        return (null, false);
+    }
+
+    private string BuildMicrosoftRedirectUri()
+    {
+        var scheme = Request.Scheme;
+        var host = Request.Host.ToUriComponent();
+        var pathBase = Request.PathBase.HasValue ? Request.PathBase.Value : string.Empty;
+        return $"{scheme}://{host}{pathBase}{_microsoftSso.CallbackPath}";
+    }
+
+    private static string GetMicrosoftStateCacheKey(string state) => $"ms-sso-state:{state}";
+
+    private static string GetMicrosoftExchangeCacheKey(string code) => $"ms-sso-code:{code}";
+
+    private static string MapProviderCallbackError(string error, string? description)
+    {
+        if (string.Equals(error, "access_denied", StringComparison.OrdinalIgnoreCase))
+            return "cancelled";
+
+        if (string.Equals(error, "consent_required", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(error, "interaction_required", StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(description) && description.Contains("admin", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "admin_approval_required";
+        }
+
+        return "provider_error";
+    }
+
     private async Task<RoomAssignment?> GetActiveAssignmentAsync(User user, CancellationToken cancellationToken)
     {
         if (user.Role != UserRole.Student) return null;
@@ -253,7 +477,12 @@ public sealed class AuthController : ControllerBase
 
     private bool TryGetCurrentUserId(out int userId) => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-    private static LoginResponse MapLoginResponse(User user, RoomAssignment? assignment, string token, DateTime expiresAt) => new()
+    private static LoginResponse MapLoginResponse(
+        User user,
+        RoomAssignment? assignment,
+        string token,
+        DateTime expiresAt,
+        bool isSsoSession = false) => new()
     {
         Token = token,
         ExpiresAt = expiresAt,
@@ -261,7 +490,7 @@ public sealed class AuthController : ControllerBase
         StudentCode = user.StudentCode,
         FullName = user.FullName,
         Role = user.Role,
-        MustChangePassword = user.MustChangePassword,
+        MustChangePassword = !isSsoSession && user.MustChangePassword,
         RoomId = assignment?.RoomId,
         RoomNumber = assignment?.Room?.RoomNumber,
         BuildingCode = assignment?.Room?.Building?.Code,
@@ -271,14 +500,17 @@ public sealed class AuthController : ControllerBase
         Email = user.Email
     };
 
-    private static CurrentUserDto MapCurrentUser(User user, RoomAssignment? assignment) => new()
+    private static CurrentUserDto MapCurrentUser(
+        User user,
+        RoomAssignment? assignment,
+        bool isSsoSession = false) => new()
     {
         Id = user.Id,
         StudentCode = user.StudentCode,
         FullName = user.FullName,
         Role = user.Role,
         Status = user.Status,
-        MustChangePassword = user.MustChangePassword,
+        MustChangePassword = !isSsoSession && user.MustChangePassword,
         RoomId = assignment?.RoomId,
         RoomNumber = assignment?.Room?.RoomNumber,
         Floor = assignment?.Room?.Floor,

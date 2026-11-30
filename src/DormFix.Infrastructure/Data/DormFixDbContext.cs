@@ -25,8 +25,21 @@ public class DormFixDbContext : DbContext, IDormFixDbContext
     public DbSet<RoomAssignment> RoomAssignments => Set<RoomAssignment>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<ParkingContract> ParkingContracts => Set<ParkingContract>();
+    public DbSet<VehicleChangeRequest> VehicleChangeRequests => Set<VehicleChangeRequest>();
+    public DbSet<ParkingRenewalRequest> ParkingRenewalRequests => Set<ParkingRenewalRequest>();
+    public DbSet<ParkingRefund> ParkingRefunds => Set<ParkingRefund>();
+    public DbSet<ParkingRenewalPolicy> ParkingRenewalPolicies => Set<ParkingRenewalPolicy>();
     public DbSet<ResidentImportAudit> ResidentImportAudits => Set<ResidentImportAudit>();
     public DbSet<SosAlert> SosAlerts => Set<SosAlert>();
+    public DbSet<UtilityTariff> UtilityTariffs => Set<UtilityTariff>();
+    public DbSet<UtilityMeterRecord> UtilityMeterRecords => Set<UtilityMeterRecord>();
+    public DbSet<MeterReadingAdjustment> MeterReadingAdjustments => Set<MeterReadingAdjustment>();
+    public DbSet<RoomUtilityBill> RoomUtilityBills => Set<RoomUtilityBill>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<PaymentException> PaymentExceptions => Set<PaymentException>();
+    public DbSet<OperationalNotice> OperationalNotices => Set<OperationalNotice>();
+    public DbSet<NoticeTarget> NoticeTargets => Set<NoticeTarget>();
+    public DbSet<NoticeTranslation> NoticeTranslations => Set<NoticeTranslation>();
 
     // IDormFixDbContext explicit interface properties
     IQueryable<Building> IDormFixDbContext.Buildings => Buildings;
@@ -40,8 +53,21 @@ public class DormFixDbContext : DbContext, IDormFixDbContext
     IQueryable<RoomAssignment> IDormFixDbContext.RoomAssignments => RoomAssignments;
     IQueryable<Vehicle> IDormFixDbContext.Vehicles => Vehicles;
     IQueryable<ParkingContract> IDormFixDbContext.ParkingContracts => ParkingContracts;
+    IQueryable<VehicleChangeRequest> IDormFixDbContext.VehicleChangeRequests => VehicleChangeRequests;
+    IQueryable<ParkingRenewalRequest> IDormFixDbContext.ParkingRenewalRequests => ParkingRenewalRequests;
+    IQueryable<ParkingRefund> IDormFixDbContext.ParkingRefunds => ParkingRefunds;
+    IQueryable<ParkingRenewalPolicy> IDormFixDbContext.ParkingRenewalPolicies => ParkingRenewalPolicies;
     IQueryable<ResidentImportAudit> IDormFixDbContext.ResidentImportAudits => ResidentImportAudits;
     IQueryable<SosAlert> IDormFixDbContext.SosAlerts => SosAlerts;
+    IQueryable<UtilityTariff> IDormFixDbContext.UtilityTariffs => UtilityTariffs;
+    IQueryable<UtilityMeterRecord> IDormFixDbContext.UtilityMeterRecords => UtilityMeterRecords;
+    IQueryable<MeterReadingAdjustment> IDormFixDbContext.MeterReadingAdjustments => MeterReadingAdjustments;
+    IQueryable<RoomUtilityBill> IDormFixDbContext.RoomUtilityBills => RoomUtilityBills;
+    IQueryable<PaymentTransaction> IDormFixDbContext.PaymentTransactions => PaymentTransactions;
+    IQueryable<PaymentException> IDormFixDbContext.PaymentExceptions => PaymentExceptions;
+    IQueryable<OperationalNotice> IDormFixDbContext.OperationalNotices => OperationalNotices;
+    IQueryable<NoticeTarget> IDormFixDbContext.NoticeTargets => NoticeTargets;
+    IQueryable<NoticeTranslation> IDormFixDbContext.NoticeTranslations => NoticeTranslations;
 
     async Task IDormFixDbContext.AddAsync<TEntity>(TEntity entity, CancellationToken cancellationToken) where TEntity : class
     {

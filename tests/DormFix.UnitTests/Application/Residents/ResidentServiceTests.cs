@@ -37,10 +37,34 @@ public sealed class ResidentServiceTests
     }
 
     [Fact]
+    public async Task Preview_and_commit_succeed_directly_into_db_without_security_owner_approval_or_smtp()
+    {
+        await using var database = await UnitTestDatabase.CreateAsync();
+        var service = new ResidentImportService(
+            database.Context,
+            new FixedWorkbookReader([ValidRow()]),
+            new ResidentCredentialService(new PasswordHasher()),
+            new UnconfiguredEmailSender(),
+            credentialIssuanceApproved: false);
+
+        var preview = await service.PreviewAsync(Stream.Null);
+        preview.CanCommit.Should().BeTrue();
+        preview.BlockingReason.Should().BeNull();
+
+        var result = await service.CommitAsync(Stream.Null, importedBy: database.WardenId);
+        result.CreatedRows.Should().Be(1);
+        result.CredentialEmailsSent.Should().Be(0);
+
+        var student = await database.Context.Users.SingleAsync(user => user.StudentCode == "20260002");
+        student.PasswordHash.Should().NotBeNullOrWhiteSpace();
+        student.MustChangePassword.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Commit_rejects_a_mixed_invalid_batch_without_partial_resident_writes()
     {
         await using var database = await UnitTestDatabase.CreateAsync();
-        var rows = new[] { ValidRow(), Copy(ValidRow(), "20260003", "Nam", "A2") };
+        var rows = new[] { ValidRow(), Copy(ValidRow(), "20260003", "Nam", "A99") };
         var service = CreateService(database.Context, rows, new RecordingEmailSender());
 
         var act = () => service.CommitAsync(Stream.Null, importedBy: database.WardenId);
@@ -51,7 +75,7 @@ public sealed class ResidentServiceTests
     }
 
     [Fact]
-    public async Task Preview_rejects_duplicate_student_codes_and_gender_building_mismatch()
+    public async Task Preview_rejects_duplicate_student_codes()
     {
         await using var database = await UnitTestDatabase.CreateAsync();
         var duplicateRows = new[]
@@ -66,17 +90,33 @@ public sealed class ResidentServiceTests
     }
 
     [Fact]
-    public async Task Preview_rejects_gender_mismatch_and_room_capacity_above_four()
+    public async Task Preview_allows_any_gender_in_any_building_and_rejects_room_capacity_exceeded()
     {
         await using var database = await UnitTestDatabase.CreateAsync();
-        var maleInFemaleBuilding = await CreateService(database.Context,
+        var crossBuildingPreview = await CreateService(database.Context,
             [Copy(ValidRow(), "20260005", "Nam", "A2")], new RecordingEmailSender()).PreviewAsync(Stream.Null);
-        maleInFemaleBuilding.Errors.Select(error => error.ErrorCode).Should().Contain("GENDER_BUILDING_MISMATCH");
+        crossBuildingPreview.Errors.Should().BeEmpty();
+        crossBuildingPreview.CanCommit.Should().BeTrue();
 
         for (var index = 0; index < 4; index++) await database.AddStudentAsync($"OCCUPANT{index}");
         var fullRoom = await CreateService(database.Context,
             [Copy(ValidRow(), "20260006", "Nam", "A1")], new RecordingEmailSender()).PreviewAsync(Stream.Null);
         fullRoom.Errors.Select(error => error.ErrorCode).Should().Contain("ROOM_CAPACITY_EXCEEDED");
+    }
+
+    [Fact]
+    public async Task Transfer_allows_moving_resident_between_any_buildings_regardless_of_gender()
+    {
+        await using var database = await UnitTestDatabase.CreateAsync();
+        await database.AddStudentAsync("20260011", buildingCode: "A1", roomNumber: "101", gender: Gender.Male);
+        var targetRoomId = await database.Context.Rooms.Where(room => room.Building!.Code == "A2" && room.RoomNumber == "101")
+            .Select(room => room.Id).SingleAsync();
+        var service = CreateService(database.Context, [], new RecordingEmailSender());
+
+        await service.TransferAsync("20260011", targetRoomId, "Điều chuyển sang A2");
+
+        var active = await database.Context.RoomAssignments.SingleAsync(item => item.StudentMssv == "20260011" && item.Status == RoomAssignmentStatus.Active);
+        active.RoomId.Should().Be(targetRoomId);
     }
 
     [Fact]
@@ -160,6 +200,9 @@ public sealed class ResidentServiceTests
 
         buildings.Should().HaveCount(11);
         buildings.Select(b => b.Code).Should().Contain(["A1", "A2", "A3", "A11"]);
+        var a1 = buildings.Single(b => b.Code == "A1");
+        a1.HasFullAmenities.Should().BeTrue();
+        a1.DefaultAmenities.Should().Contain("ĐHNL");
     }
 
     [Fact]
@@ -274,5 +317,13 @@ public sealed class ResidentServiceTests
             LastTemporaryPassword = temporaryPassword;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class UnconfiguredEmailSender : IResidentCredentialEmailSender
+    {
+        public bool IsConfigured => false;
+
+        public Task SendInitialCredentialAsync(string email, string studentCode, string temporaryPassword, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("SMTP is not configured.");
     }
 }

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { getE2ePassword } from './e2e-config';
 
 const studentCode = '20210001';
-const validPassword = 'KTX@2026';
+const validPassword = getE2ePassword();
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');

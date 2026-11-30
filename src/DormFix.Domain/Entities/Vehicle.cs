@@ -9,4 +9,5 @@ public class Vehicle
     public string? RegistrationImageUrl { get; set; }
     public int Status { get; set; } = 1;
     public ICollection<ParkingContract> Contracts { get; set; } = new List<ParkingContract>();
+    public ICollection<VehicleChangeRequest> ChangeRequests { get; set; } = new List<VehicleChangeRequest>();
 }

@@ -14,9 +14,12 @@ namespace DormFix.Infrastructure.Hubs;
 public class IncidentHub : Hub
 {
     public const string WardensGroup = "Group_Warden";
+    public const string ParkingStaffGroup = "Group_Parking";
     public static string GetUserGroup(int userId) => $"user_{userId}";
     public static string GetUserGroup(string userId) => $"user_{userId}";
     public static string GetStudentGroup(string studentCode) => $"student_{studentCode.Trim().ToUpperInvariant()}";
+    public static string GetBuildingGroup(string buildingCode) => $"Group_Building_{buildingCode.Trim().ToUpperInvariant()}";
+    public static string GetRoomGroup(string buildingCode, string roomNumber) => $"Group_Room_{buildingCode.Trim().ToUpperInvariant()}_{roomNumber.Trim().ToUpperInvariant()}";
 
     private readonly DormFixDbContext _context;
     private readonly ILogger<IncidentHub> _logger;
@@ -47,6 +50,21 @@ public class IncidentHub : Hub
                 && !string.IsNullOrWhiteSpace(studentCode))
             {
                 await Groups.AddToGroupAsync(Context.ConnectionId, GetStudentGroup(studentCode));
+                var activeRoom = await _context.RoomAssignments.AsNoTracking()
+                    .Where(assignment => assignment.StudentMssv == studentCode && assignment.Status == RoomAssignmentStatus.Active)
+                    .Select(assignment => new { BuildingCode = assignment.Room!.Building!.Code, RoomNumber = assignment.Room.RoomNumber })
+                    .FirstOrDefaultAsync(Context.ConnectionAborted);
+                if (activeRoom is not null && !string.IsNullOrWhiteSpace(activeRoom.BuildingCode) && !string.IsNullOrWhiteSpace(activeRoom.RoomNumber))
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, GetBuildingGroup(activeRoom.BuildingCode));
+                    await Groups.AddToGroupAsync(Context.ConnectionId, GetRoomGroup(activeRoom.BuildingCode, activeRoom.RoomNumber));
+                }
+            }
+
+            if (string.Equals(role, "ParkingStaff", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, ParkingStaffGroup);
             }
 
             if (string.Equals(role, "Warden", StringComparison.OrdinalIgnoreCase)

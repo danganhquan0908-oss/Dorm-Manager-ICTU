@@ -1,0 +1,21 @@
+{
+  "appId": "vn.edu.ktx.dormfix",
+  "appName": "DormFix KTX",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1000,
+      "backgroundColor": "#0066CC",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0066CC",
+      "overlaysWebView": false
+    }
+  }
+}

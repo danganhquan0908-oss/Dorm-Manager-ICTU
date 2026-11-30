@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DormFix KTX</string>
+    <string name="title_activity_main">DormFix KTX</string>
+    <string name="package_name">vn.edu.ktx.dormfix</string>
+    <string name="custom_url_scheme">vn.edu.ktx.dormfix</string>
+</resources>

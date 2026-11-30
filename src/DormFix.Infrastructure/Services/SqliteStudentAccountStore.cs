@@ -20,6 +20,17 @@ public sealed class SqliteStudentAccountStore(StudentAccountsDbContext context) 
         return row is null ? null : MapUser(row);
     }
 
+    public async Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedEmail)) return null;
+        var row = await context.StudentAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(account => account.Role == (int)UserRole.Student
+                && account.Email != null
+                && account.Email.ToLower() == normalizedEmail, cancellationToken);
+        return row is null ? null : MapUser(row);
+    }
+
     public async Task<User?> FindByIdAsync(int userId, CancellationToken cancellationToken = default)
     {
         var row = await context.StudentAccounts.AsNoTracking()
@@ -152,6 +163,7 @@ public sealed class DisabledStudentAccountStore : IStudentAccountStore
 {
     public bool IsEnabled => false;
     public Task<User?> FindByCodeAsync(string studentCode, CancellationToken cancellationToken = default) => Task.FromResult<User?>(null);
+    public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult<User?>(null);
     public Task<User?> FindByIdAsync(int userId, CancellationToken cancellationToken = default) => Task.FromResult<User?>(null);
     public Task<RoomAssignment?> GetActiveAssignmentAsync(string studentCode, CancellationToken cancellationToken = default) => Task.FromResult<RoomAssignment?>(null);
     public Task<bool> UpdateSecurityAsync(int userId, string expectedSecurityStamp, string passwordHash, bool mustChangePassword, string newSecurityStamp, CancellationToken cancellationToken = default) => Task.FromResult(false);

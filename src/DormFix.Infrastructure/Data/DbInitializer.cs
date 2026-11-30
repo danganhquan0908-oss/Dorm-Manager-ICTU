@@ -74,5 +74,25 @@ public static class DbInitializer
             await context.SaveChangesAsync(cancellationToken);
             logger?.LogInformation("Provisioned the initial Warden from environment configuration; a password change is required.");
         }
+
+        var parkingCode = configuration["Bootstrap:ParkingStaffLoginCode"]?.Trim();
+        var parkingPassword = configuration["Bootstrap:ParkingStaffPassword"];
+        if (!string.IsNullOrWhiteSpace(parkingCode) && !string.IsNullOrWhiteSpace(parkingPassword)
+            && !await context.Users.AnyAsync(user => user.StudentCode == parkingCode, cancellationToken))
+        {
+            await context.Users.AddAsync(new User
+            {
+                StudentCode = parkingCode,
+                FullName = configuration["Bootstrap:ParkingStaffFullName"]?.Trim() ?? "Nhân viên quản lý Nhà xe",
+                PasswordHash = passwordHasher.HashPassword(parkingPassword),
+                Role = UserRole.ParkingStaff,
+                Status = UserStatus.Active,
+                MustChangePassword = true,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                CreatedAt = DateTime.UtcNow
+            }, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+            logger?.LogInformation("Provisioned the initial ParkingStaff account from environment configuration; a password change is required.");
+        }
     }
 }

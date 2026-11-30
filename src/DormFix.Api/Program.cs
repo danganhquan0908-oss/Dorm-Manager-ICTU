@@ -14,11 +14,14 @@ using DormFix.Infrastructure.Hubs;
 using DormFix.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 var keysDirectory = Path.Combine(builder.Environment.ContentRootPath, ".aspnet-keys");
 Directory.CreateDirectory(keysDirectory);
@@ -71,6 +74,17 @@ else
 
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient(MicrosoftSsoService.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddHttpClient(PrivateNoticeTranslationProvider.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.Configure<MicrosoftAuthOptions>(builder.Configuration.GetSection(MicrosoftAuthOptions.SectionName));
+builder.Services.AddSingleton<IMicrosoftSsoService, MicrosoftSsoService>();
 builder.Services.AddScoped<StudentAccountSynchronizer>();
 builder.Services.AddSingleton(services =>
 {
@@ -82,6 +96,7 @@ builder.Services.AddSingleton(services =>
 });
 builder.Services.AddScoped<IResidentWorkbookReader, ExcelService>();
 builder.Services.AddScoped<IResidentCredentialEmailSender, EmailService>();
+builder.Services.AddScoped<IParkingExpiryEmailSender, EmailService>();
 builder.Services.AddScoped<ResidentCredentialService>();
 builder.Services.AddScoped<ResidentImportService>(services => new ResidentImportService(
     services.GetRequiredService<IDormFixDbContext>(),
@@ -91,6 +106,15 @@ builder.Services.AddScoped<ResidentImportService>(services => new ResidentImport
     services.GetRequiredService<IConfiguration>().GetValue<bool>("Security:CredentialIssuanceApproved")));
 builder.Services.AddScoped<IncidentService>();
 builder.Services.AddScoped<SosService>();
+builder.Services.AddSingleton<ISePayService, SePayService>();
+builder.Services.AddScoped<IUtilityWorkbookReader, UtilityWorkbookReader>();
+builder.Services.AddScoped<BillingService>();
+builder.Services.AddScoped<UtilityImportService>();
+builder.Services.AddScoped<ParkingService>();
+builder.Services.AddScoped<SePayWebhookService>();
+builder.Services.AddSingleton<ITranslationService, PrivateNoticeTranslationProvider>();
+builder.Services.AddScoped<NoticeService>();
+builder.Services.AddScoped<NoticeTranslationService>();
 
 builder.Services.AddTransient<ITriageRule, EmergencyKeywordRule>();
 builder.Services.AddTransient<ITriageRule, CategoryMatrixRule>();
@@ -100,7 +124,9 @@ builder.Services.AddSignalR(options => options.EnableDetailedErrors = builder.En
 builder.Services.AddSingleton<WardenConnectionRegistry>();
 builder.Services.AddScoped<INotificationDispatcher, SignalRNotificationDispatcher>();
 builder.Services.AddSingleton<IncidentAttachmentStorage>();
+builder.Services.AddSingleton<ParkingEvidenceStorage>();
 builder.Services.AddHostedService<IncidentAutoCloseWorker>();
+builder.Services.AddHostedService<ParkingExpiryReminderWorker>();
 
 var jwtSecret = builder.Configuration["Jwt:SecretKey"];
 if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
@@ -154,11 +180,20 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("StudentOnly", policy => policy.RequireRole(UserRole.Student.ToString()));
 });
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
+        | ForwardedHeaders.XForwardedProto
+        | ForwardedHeaders.XForwardedHost;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddPolicy("ClientOrigins", policy =>
 {
     if (allowedOrigins.Length > 0) policy.WithOrigins(allowedOrigins);
-    else policy.WithOrigins("http://localhost:5000", "http://localhost:5173");
+    else policy.WithOrigins("http://localhost:5000", "http://localhost:5173", "https://localhost", "capacitor://localhost");
     policy.AllowAnyHeader().AllowAnyMethod().AllowCredentials();
 }));
 
@@ -169,11 +204,16 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 });
 
 var app = builder.Build();
+app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 app.UseRouting();
 app.UseCors("ClientOrigins");
 app.UseDefaultFiles();
 app.UseStaticFiles();
-app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<SecurityStampValidationMiddleware>();
 app.UseAuthorization();
@@ -189,7 +229,14 @@ app.MapGet("/api/health", () => Results.Ok(new
     Environment = app.Environment.EnvironmentName,
     Timestamp = DateTime.UtcNow
 }));
-app.MapFallbackToFile("index.html");
+app.MapMethods("/error/{statusCode:int?}", ["GET", "HEAD"], async (HttpContext context, int? statusCode) =>
+{
+    var code = statusCode is >= 400 and < 600
+        ? statusCode.Value
+        : StatusCodes.Status500InternalServerError;
+    var traceId = System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier;
+    await ErrorPageRenderer.WriteErrorResponseAsync(context, code, safeMessage: null, traceId: traceId, forceHtml: true);
+});
 
 if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
 {

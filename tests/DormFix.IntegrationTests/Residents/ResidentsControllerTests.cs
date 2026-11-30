@@ -68,10 +68,11 @@ public sealed class ResidentsControllerTests
         student.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", loginBody.Data.Token);
         (await student.GetAsync("/api/incidents")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        var newPassword = DormFixApiFactory.CreateEphemeralPassword();
         var changePassword = await student.PostAsJsonAsync("/api/auth/change-password", new
         {
             currentPassword = emailSender.LastTemporaryPassword,
-            newPassword = "Student@Changed123"
+            newPassword
         });
         changePassword.StatusCode.Should().Be(HttpStatusCode.OK);
         var changedBody = await changePassword.Content.ReadFromJsonAsync<ApiResponse<LoginResponse>>();

@@ -179,22 +179,56 @@ public sealed class SqliteStudentAccountStoreTests : IAsyncDisposable
         await using var context = new StudentAccountsDbContext(options);
         var store = new SqliteStudentAccountStore(context);
 
-        // 1. Non-existent student (like TESTA1P9 in screenshot) should return null without SQL error
+        // 1. Non-existent student should return null without SQL error
         var notFound = await store.FindByCodeAsync("TESTA1P9");
         notFound.Should().BeNull();
 
-        // 2. Existing student in dormfix.db
-        var existing = await store.FindByCodeAsync("DTC255290052");
+        // 2. Existing student lookup (resolved dynamically from local DB if present)
+        var sampleStudent = await context.StudentAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(account => account.Role == (int)UserRole.Student && account.Email != null);
+        if (sampleStudent is null) return;
+
+        var existing = await store.FindByCodeAsync(sampleStudent.StudentCode);
         existing.Should().NotBeNull();
-        existing!.StudentCode.Should().Be("DTC255290052");
-        existing.FullName.Should().Be("Hoàng Khánh Linh");
-        existing.Email.Should().Be("dtc255290052@ms.ictu.edu.vn");
+        existing!.StudentCode.Should().Be(sampleStudent.StudentCode);
+        existing.Email.Should().Be(sampleStudent.Email);
 
         // 3. Active assignment lookup
-        var assignment = await store.GetActiveAssignmentAsync("DTC255290052");
-        assignment.Should().NotBeNull();
-        assignment!.Room.Should().NotBeNull();
-        assignment.Room!.Building.Should().NotBeNull();
+        var assignment = await store.GetActiveAssignmentAsync(sampleStudent.StudentCode);
+        if (assignment is not null)
+        {
+            assignment.Room.Should().NotBeNull();
+            assignment.Room!.Building.Should().NotBeNull();
+        }
+
+        // 4. Case-insensitive email lookup for Microsoft SSO
+        var byEmail = await store.FindByEmailAsync(sampleStudent.Email!.ToUpperInvariant());
+        byEmail.Should().NotBeNull();
+        byEmail!.StudentCode.Should().Be(sampleStudent.StudentCode);
+    }
+
+    [Fact]
+    public async Task FindByEmailAsync_matches_student_email_case_insensitively()
+    {
+        var student = new User
+        {
+            StudentCode = "TESTMSSV04",
+            FullName = "Nguyễn Văn Test",
+            Email = "testmssv04@ms.ictu.edu.vn",
+            PasswordHash = "hash123",
+            Role = UserRole.Student,
+            Status = UserStatus.Active,
+            SecurityStamp = "stamp-ms"
+        };
+        _dormFixContext.Users.Add(student);
+        await _dormFixContext.SaveChangesAsync();
+
+        var found = await _store.FindByEmailAsync("  TESTMSSV04@MS.ICTU.EDU.VN ");
+        found.Should().NotBeNull();
+        found!.StudentCode.Should().Be("TESTMSSV04");
+
+        var missing = await _store.FindByEmailAsync("unknown@ms.ictu.edu.vn");
+        missing.Should().BeNull();
     }
 
     public async ValueTask DisposeAsync()

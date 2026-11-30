@@ -21,12 +21,23 @@ test-results/
 # Runtime & Local Data
 .aspnet-keys/
 **/.aspnet-keys/
-database/
+database/*.db
+database/*.db-*
+database/.env
 *.db
 *.db-shm
 *.db-wal
 src/DormFix.Api/App_Data/
 src/DormFix.Api/dormfix_fallback.db*
+**/appsettings.Local.json
+**/appsettings.*.local.json
+.env
+.env.*
+!.env.example
+!database/.env.example
+!clients/mobile/mobile.env.json
+*.jks
+*.keystore
 
 # Internal Documents, PRDs & Spec/BMAD Workflow Files
 .agents/
@@ -39,5 +50,15 @@ _bmad-output/
 AGENTS.md
 PRD*.md
 Quản Lý KTX.md
-DS TẠM TRÚ.xlsx
+repair UI task.md
+*.xlsx
+
+# Mobile App Generated Build Outputs (Capacitor)
+clients/mobile/www/
+clients/mobile/android/.gradle/
+clients/mobile/android/app/build/
+clients/mobile/android/build/
+clients/mobile/android/local.properties
+clients/mobile/android/capacitor-cordova-android-plugins/
+
 

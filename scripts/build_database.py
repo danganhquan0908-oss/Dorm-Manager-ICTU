@@ -419,7 +419,12 @@ def main():
     for r in rooms_list:
         r["current_occupancy"] = room_occupancy[r["id"]]
 
-    default_pw_hash = generate_pbkdf2_hash("KTX@2026")
+    default_password = os.environ.get("DORMFIX_SEED_PASSWORD")
+    if not default_password:
+        raise RuntimeError(
+            "Set the DORMFIX_SEED_PASSWORD environment variable before generating local account records."
+        )
+    default_pw_hash = generate_pbkdf2_hash(default_password)
 
     # Categories & Keywords
     categories = [
@@ -454,36 +459,9 @@ def main():
         ("không khóa được", 2, False),
     ]
 
-    # Staff accounts
-    staff_users = [
-        {
-            "id": 1,
-            "student_code": "ADMIN01",
-            "full_name": "Quản trị viên Hệ thống KTX",
-            "email": "admin@ms.ictu.edu.vn",
-            "role": 4,  # SuperAdmin
-            "phone": "0988000001",
-            "room_id": None,
-        },
-        {
-            "id": 2,
-            "student_code": "QS001",
-            "full_name": "Quản sinh Nguyễn Văn An",
-            "email": "qs001@ms.ictu.edu.vn",
-            "role": 2,  # Warden
-            "phone": "0901234567",
-            "room_id": None,
-        },
-        {
-            "id": 3,
-            "student_code": "QS002",
-            "full_name": "Quản sinh Trần Thị Mai",
-            "email": "qs002@ms.ictu.edu.vn",
-            "role": 2,  # Warden
-            "phone": "0901234568",
-            "room_id": None,
-        },
-    ]
+    # Optional local staff seed loaded from environment (never hardcoded in VCS)
+    staff_json_raw = os.environ.get("DORMFIX_STAFF_SEED_JSON", "").strip()
+    staff_users = json.loads(staff_json_raw) if staff_json_raw else []
 
     # 1. BUILD SQLITE DATABASE (dormfix.db)
     print(f"Building SQLite database: {SQLITE_PATH}...")
@@ -792,84 +770,85 @@ def main():
             (kw, prio, 1 if is_neg else 0),
         )
 
-    # Insert Sample Incidents
-    sample_incidents = [
-        {
-            "id": 1,
-            "ticket_code": "DF-1089",
-            "room_id": 1,
-            "reporter_id": 4,
-            "category_id": 1,
-            "description": "Ổ cắm điện góc bàn học nổ lẹt đẹt, tóe tia lửa khi cắm sạc laptop. Cả phòng đã chủ động ngắt aptomat để phòng ngừa.",
-            "preferred_time_slot": "Chiều (13:30 - 17:00)",
-            "auto_priority": 1,
-            "final_priority": 1,
-            "status": 1,
-            "is_emergency": 1,
-        },
-        {
-            "id": 2,
-            "ticket_code": "DF-1088",
-            "room_id": 2,
-            "reporter_id": 11,
-            "category_id": 2,
-            "description": "Van nước bồn rửa mặt bị nứt, nước rò rỉ chảy lênh láng ra sàn nhà vệ sinh gây trơn trượt.",
-            "preferred_time_slot": "Sáng (08:00 - 11:30)",
-            "auto_priority": 2,
-            "final_priority": 2,
-            "status": 2,
-            "is_emergency": 0,
-        },
-    ]
+    # Insert Sample Incidents only when local staff & student accounts were explicitly seeded
+    if staff_users and len(students) >= 11:
+        sample_incidents = [
+            {
+                "id": 1,
+                "ticket_code": "DF-1089",
+                "room_id": 1,
+                "reporter_id": len(staff_users) + 1,
+                "category_id": 1,
+                "description": "Ổ cắm điện góc bàn học nổ lẹt đẹt, tóe tia lửa khi cắm sạc laptop. Cả phòng đã chủ động ngắt aptomat để phòng ngừa.",
+                "preferred_time_slot": "Chiều (13:30 - 17:00)",
+                "auto_priority": 1,
+                "final_priority": 1,
+                "status": 1,
+                "is_emergency": 1,
+            },
+            {
+                "id": 2,
+                "ticket_code": "DF-1088",
+                "room_id": 2,
+                "reporter_id": len(staff_users) + 2,
+                "category_id": 2,
+                "description": "Van nước bồn rửa mặt bị nứt, nước rò rỉ chảy lênh láng ra sàn nhà vệ sinh gây trơn trượt.",
+                "preferred_time_slot": "Sáng (08:00 - 11:30)",
+                "auto_priority": 2,
+                "final_priority": 2,
+                "status": 2,
+                "is_emergency": 0,
+            },
+        ]
 
-    for inc in sample_incidents:
-        cur.execute(
-            """
-            INSERT INTO incident_reports (Id, TicketCode, RoomId, ReporterId, CategoryId, Description, PreferredTimeSlot, AutoPriority, FinalPriority, Status, IsEmergency, RowVersion)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-            (
-                inc["id"],
-                inc["ticket_code"],
-                inc["room_id"],
-                inc["reporter_id"],
-                inc["category_id"],
-                inc["description"],
-                inc["preferred_time_slot"],
-                inc["auto_priority"],
-                inc["final_priority"],
-                inc["status"],
-                inc["is_emergency"],
-                os.urandom(8),
-            ),
-        )
+        for inc in sample_incidents:
+            cur.execute(
+                """
+                INSERT INTO incident_reports (Id, TicketCode, RoomId, ReporterId, CategoryId, Description, PreferredTimeSlot, AutoPriority, FinalPriority, Status, IsEmergency, RowVersion)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+                (
+                    inc["id"],
+                    inc["ticket_code"],
+                    inc["room_id"],
+                    inc["reporter_id"],
+                    inc["category_id"],
+                    inc["description"],
+                    inc["preferred_time_slot"],
+                    inc["auto_priority"],
+                    inc["final_priority"],
+                    inc["status"],
+                    inc["is_emergency"],
+                    os.urandom(8),
+                ),
+            )
 
-    sample_attachments = [
-        {"id": 1, "report_id": 1, "file_url": "/uploads/incidents/df-1089_o-cam-chay.jpg", "media_type": "image/jpeg", "file_size": 245120, "storage_key": "att-001"},
-        {"id": 2, "report_id": 2, "file_url": "/uploads/incidents/df-1088_van-nuoc-nut.jpg", "media_type": "image/jpeg", "file_size": 189440, "storage_key": "att-002"},
-    ]
-    for att in sample_attachments:
-        cur.execute(
-            """
-            INSERT INTO report_attachments (Id, ReportId, FileUrl, MediaType, FileSize, StorageKey)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """,
-            (att["id"], att["report_id"], att["file_url"], att["media_type"], att["file_size"], att["storage_key"]),
-        )
+        sample_attachments = [
+            {"id": 1, "report_id": 1, "file_url": "/uploads/incidents/df-1089_o-cam-chay.jpg", "media_type": "image/jpeg", "file_size": 245120, "storage_key": "att-001"},
+            {"id": 2, "report_id": 2, "file_url": "/uploads/incidents/df-1088_van-nuoc-nut.jpg", "media_type": "image/jpeg", "file_size": 189440, "storage_key": "att-002"},
+        ]
+        for att in sample_attachments:
+            cur.execute(
+                """
+                INSERT INTO report_attachments (Id, ReportId, FileUrl, MediaType, FileSize, StorageKey)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """,
+                (att["id"], att["report_id"], att["file_url"], att["media_type"], att["file_size"], att["storage_key"]),
+            )
 
-    sample_logs = [
-        {"id": 1, "report_id": 1, "actor_id": 4, "from_status": 1, "to_status": 1, "from_priority": 1, "to_priority": 1, "note": "Sinh viên tạo báo cáo khẩn cấp qua ứng dụng Mobile"},
-        {"id": 2, "report_id": 2, "actor_id": 11, "from_status": 1, "to_status": 1, "from_priority": 2, "to_priority": 2, "note": "Sinh viên tạo báo cáo sự cố qua ứng dụng Mobile"},
-        {"id": 3, "report_id": 2, "actor_id": 2, "from_status": 1, "to_status": 2, "from_priority": 2, "to_priority": 2, "note": "Quản sinh An tiếp nhận: Chiều nay 14h30 thợ nước sẽ lên phòng kiểm tra"},
-    ]
-    for log in sample_logs:
-        cur.execute(
-            """
-            INSERT INTO report_status_logs (Id, ReportId, ActorId, FromStatus, ToStatus, FromPriority, ToPriority, Note)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-            (log["id"], log["report_id"], log["actor_id"], log["from_status"], log["to_status"], log["from_priority"], log["to_priority"], log["note"]),
-        )
+        sample_logs = [
+            {"id": 1, "report_id": 1, "actor_id": len(staff_users) + 1, "from_status": 1, "to_status": 1, "from_priority": 1, "to_priority": 1, "note": "Sinh viên tạo báo cáo khẩn cấp qua ứng dụng Mobile"},
+            {"id": 2, "report_id": 2, "actor_id": len(staff_users) + 2, "from_status": 1, "to_status": 1, "from_priority": 2, "to_priority": 2, "note": "Sinh viên tạo báo cáo sự cố qua ứng dụng Mobile"},
+            {"id": 3, "report_id": 2, "actor_id": 1, "from_status": 1, "to_status": 2, "from_priority": 2, "to_priority": 2, "note": "Quản sinh tiếp nhận: Chiều nay 14h30 thợ nước sẽ lên phòng kiểm tra"},
+        ]
+        for log in sample_logs:
+            cur.execute(
+                """
+                INSERT INTO report_status_logs (Id, ReportId, ActorId, FromStatus, ToStatus, FromPriority, ToPriority, Note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+                (log["id"], log["report_id"], log["actor_id"], log["from_status"], log["to_status"], log["from_priority"], log["to_priority"], log["note"]),
+            )
 
     cur.execute("PRAGMA foreign_keys = ON;")
     conn.commit()

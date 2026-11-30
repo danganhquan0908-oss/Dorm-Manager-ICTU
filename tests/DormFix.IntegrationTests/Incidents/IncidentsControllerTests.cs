@@ -21,7 +21,7 @@ public sealed class IncidentsControllerTests
     {
         using var factory = new DormFixApiFactory();
         await factory.InitializeDatabaseAsync();
-        const string password = "NoRoom@12345";
+        var password = DormFixApiFactory.CreateEphemeralPassword();
         var resident = new User
         {
             StudentCode = "20269999",
@@ -172,7 +172,7 @@ public sealed class IncidentsControllerTests
         using var factory = new DormFixApiFactory();
         await factory.InitializeDatabaseAsync();
         var pngBytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNQTX6tmvyaAUIBACWKBc28sHaMAAAAAElFTkSuQmCC");
-        const string otherPassword = "OtherStudent@12345";
+        var otherPassword = DormFixApiFactory.CreateEphemeralPassword();
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
@@ -275,5 +275,302 @@ public sealed class IncidentsControllerTests
 
         var response = await warden.GetAsync($"/api/incidents/{incidentId}/attachments/{attachmentId}");
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Warden_active_scope_keeps_fixed_over_3_days_and_hides_closed_or_rejected_older_than_3_days()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+
+        var nowUtc = DateTime.UtcNow;
+        int fixedOldId, closedRecentId, closedOldId, rejectedOldId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+            var student = await db.Users.FirstAsync(u => u.StudentCode == DormFixApiFactory.StudentCode);
+            var roomId = factory.StudentRoomId;
+
+            IncidentReport MakeReport(string code, IncidentStatus status, DateTime createdAt, DateTime? closedAt, DateTime? updatedAt) => new()
+            {
+                TicketCode = code,
+                RoomId = roomId,
+                ReporterId = student.Id,
+                CategoryId = 1,
+                Description = $"Ticket {code}",
+                AutoPriority = PriorityLevel.Normal,
+                FinalPriority = PriorityLevel.Normal,
+                Status = status,
+                RowVersion = Guid.NewGuid().ToByteArray(),
+                CreatedAt = createdAt,
+                ClosedAt = closedAt,
+                UpdatedAt = updatedAt
+            };
+
+            var fixedOld = MakeReport("DF-FIXED-OLD", IncidentStatus.Fixed, nowUtc.AddDays(-6), null, nowUtc.AddDays(-5));
+            var closedRecent = MakeReport("DF-CLOSED-REC", IncidentStatus.Closed, nowUtc.AddDays(-4), nowUtc.AddDays(-1), nowUtc.AddDays(-1));
+            var closedOld = MakeReport("DF-CLOSED-OLD", IncidentStatus.Closed, nowUtc.AddDays(-8), nowUtc.AddDays(-5), nowUtc.AddDays(-5));
+            var rejectedOld = MakeReport("DF-REJECT-OLD", IncidentStatus.Rejected, nowUtc.AddDays(-8), null, nowUtc.AddDays(-5));
+
+            db.IncidentReports.AddRange(fixedOld, closedRecent, closedOld, rejectedOld);
+            await db.SaveChangesAsync();
+
+            fixedOldId = fixedOld.Id;
+            closedRecentId = closedRecent.Id;
+            closedOldId = closedOld.Id;
+            rejectedOldId = rejectedOld.Id;
+        }
+
+        using var warden = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.WardenCode, DormFixApiFactory.WardenPassword);
+        using var studentClient = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.StudentCode, DormFixApiFactory.StudentPassword);
+
+        var activeResp = await warden.GetAsync("/api/incidents?scope=active&closedWithinDays=3");
+        activeResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var activeJson = JsonDocument.Parse(await activeResp.Content.ReadAsStringAsync());
+        var activeIds = activeJson.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+
+        activeIds.Should().Contain(fixedOldId);
+        activeIds.Should().Contain(closedRecentId);
+        activeIds.Should().NotContain(closedOldId);
+        activeIds.Should().NotContain(rejectedOldId);
+
+        // Backward compatibility: no scope returns everything including old closed/rejected tickets
+        var allResp = await warden.GetAsync("/api/incidents");
+        allResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var allJson = JsonDocument.Parse(await allResp.Content.ReadAsStringAsync());
+        var allIds = allJson.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+        allIds.Should().Contain([fixedOldId, closedRecentId, closedOldId, rejectedOldId]);
+
+        // Students retain full room history even when passing scope=active
+        var studentResp = await studentClient.GetAsync("/api/incidents?scope=active");
+        studentResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var studentJson = JsonDocument.Parse(await studentResp.Content.ReadAsStringAsync());
+        var studentIds = studentJson.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+        studentIds.Should().Contain(closedOldId);
+    }
+
+    [Fact]
+    public async Task Warden_history_scope_filters_by_vietnam_close_month_building_and_room()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+
+        int novVnBoundaryId, octVnBoundaryId, otherBuildingId, novRejectedId;
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+            var student = await db.Users.FirstAsync(u => u.StudentCode == DormFixApiFactory.StudentCode);
+            var roomA1 = await db.Rooms.Include(r => r.Building).FirstAsync(r => r.Building!.Code == "A1");
+            var roomA2 = await db.Rooms.Include(r => r.Building).FirstAsync(r => r.Building!.Code == "A2");
+
+            // 2026-10-31 18:00 UTC == 2026-11-01 01:00 UTC+7 (November in Vietnam)
+            var novVn = new IncidentReport
+            {
+                TicketCode = "DF-HIST-NOV-VN",
+                RoomId = roomA1.Id,
+                ReporterId = student.Id,
+                CategoryId = 1,
+                Description = "Đóng lúc 01:00 sáng 01/11 giờ VN",
+                Status = IncidentStatus.Closed,
+                RowVersion = Guid.NewGuid().ToByteArray(),
+                CreatedAt = new DateTime(2026, 10, 30, 8, 0, 0, DateTimeKind.Utc),
+                ClosedAt = new DateTime(2026, 10, 31, 18, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 10, 31, 18, 0, 0, DateTimeKind.Utc)
+            };
+
+            // 2026-10-31 16:00 UTC == 2026-10-31 23:00 UTC+7 (October in Vietnam)
+            var octVn = new IncidentReport
+            {
+                TicketCode = "DF-HIST-OCT-VN",
+                RoomId = roomA1.Id,
+                ReporterId = student.Id,
+                CategoryId = 1,
+                Description = "Đóng lúc 23:00 đêm 31/10 giờ VN",
+                Status = IncidentStatus.Closed,
+                RowVersion = Guid.NewGuid().ToByteArray(),
+                CreatedAt = new DateTime(2026, 10, 29, 8, 0, 0, DateTimeKind.Utc),
+                ClosedAt = new DateTime(2026, 10, 31, 16, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 10, 31, 16, 0, 0, DateTimeKind.Utc)
+            };
+
+            var a2Ticket = new IncidentReport
+            {
+                TicketCode = "DF-HIST-A2-NOV",
+                RoomId = roomA2.Id,
+                ReporterId = student.Id,
+                CategoryId = 1,
+                Description = "Phiếu tòa A2 đóng tháng 11",
+                Status = IncidentStatus.Closed,
+                RowVersion = Guid.NewGuid().ToByteArray(),
+                CreatedAt = new DateTime(2026, 11, 5, 4, 0, 0, DateTimeKind.Utc),
+                ClosedAt = new DateTime(2026, 11, 6, 4, 0, 0, DateTimeKind.Utc),
+                UpdatedAt = new DateTime(2026, 11, 6, 4, 0, 0, DateTimeKind.Utc)
+            };
+
+            var novRejected = new IncidentReport
+            {
+                TicketCode = "DF-HIST-REJ-NOV",
+                RoomId = roomA1.Id,
+                ReporterId = student.Id,
+                CategoryId = 1,
+                Description = "Phiếu từ chối tháng 11 không có ClosedAt",
+                Status = IncidentStatus.Rejected,
+                RowVersion = Guid.NewGuid().ToByteArray(),
+                CreatedAt = new DateTime(2026, 11, 12, 4, 0, 0, DateTimeKind.Utc),
+                ClosedAt = null,
+                UpdatedAt = new DateTime(2026, 11, 13, 4, 0, 0, DateTimeKind.Utc)
+            };
+
+            db.IncidentReports.AddRange(novVn, octVn, a2Ticket, novRejected);
+            await db.SaveChangesAsync();
+
+            novVnBoundaryId = novVn.Id;
+            octVnBoundaryId = octVn.Id;
+            otherBuildingId = a2Ticket.Id;
+            novRejectedId = novRejected.Id;
+
+            using var warden = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.WardenCode, DormFixApiFactory.WardenPassword);
+
+            var novA1Resp = await warden.GetAsync($"/api/incidents?scope=history&year=2026&month=11&buildingCode=A1&room=P.{Uri.EscapeDataString(roomA1.RoomNumber)}");
+            novA1Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var novA1Json = JsonDocument.Parse(await novA1Resp.Content.ReadAsStringAsync());
+            var novA1Ids = novA1Json.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+
+            novA1Ids.Should().Contain([novVnBoundaryId, novRejectedId]);
+            novA1Ids.Should().NotContain(octVnBoundaryId);
+            novA1Ids.Should().NotContain(otherBuildingId);
+
+            var octA1Resp = await warden.GetAsync("/api/incidents?scope=history&year=2026&month=10&buildingCode=A1");
+            octA1Resp.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var octA1Json = JsonDocument.Parse(await octA1Resp.Content.ReadAsStringAsync());
+            var octA1Ids = octA1Json.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+
+            octA1Ids.Should().Contain(octVnBoundaryId);
+            octA1Ids.Should().NotContain(novVnBoundaryId);
+
+            var a2CombinedRoomResp = await warden.GetAsync($"/api/incidents?scope=history&year=2026&room={Uri.EscapeDataString($"A2-{roomA2.RoomNumber}")}");
+            a2CombinedRoomResp.StatusCode.Should().Be(HttpStatusCode.OK);
+            using var a2Json = JsonDocument.Parse(await a2CombinedRoomResp.Content.ReadAsStringAsync());
+            var a2Ids = a2Json.RootElement.GetProperty("data").EnumerateArray().Select(x => x.GetProperty("id").GetInt32()).ToList();
+            a2Ids.Should().Contain(otherBuildingId);
+            a2Ids.Should().NotContain(novVnBoundaryId);
+        }
+    }
+
+    [Fact]
+    public async Task Warden_summary_endpoint_computes_current_month_completion_rate_and_archived_count()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+
+        var vnOffset = TimeSpan.FromHours(7);
+        var nowUtc = DateTime.UtcNow;
+        var nowVn = nowUtc + vnOffset;
+        var monthStartUtc = DateTime.SpecifyKind(new DateTime(nowVn.Year, nowVn.Month, 1, 0, 0, 0, DateTimeKind.Unspecified) - vnOffset, DateTimeKind.Utc);
+        var insideMonthUtc = monthStartUtc.AddHours(2) <= nowUtc ? monthStartUtc.AddHours(2) : nowUtc.AddMinutes(-5);
+        var prevMonthUtc = monthStartUtc.AddDays(-5);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+            var student = await db.Users.FirstAsync(u => u.StudentCode == DormFixApiFactory.StudentCode);
+            var roomId = factory.StudentRoomId;
+
+            // Clear any pre-existing incidents so exact counts are deterministic
+            db.IncidentReports.RemoveRange(db.IncidentReports);
+            await db.SaveChangesAsync();
+
+            db.IncidentReports.AddRange(
+                // 1) Pending in current month (denominator only)
+                new IncidentReport
+                {
+                    TicketCode = "DF-SUM-PEND",
+                    RoomId = roomId,
+                    ReporterId = student.Id,
+                    CategoryId = 1,
+                    Description = "Pending this month",
+                    Status = IncidentStatus.Pending,
+                    RowVersion = Guid.NewGuid().ToByteArray(),
+                    CreatedAt = insideMonthUtc,
+                    UpdatedAt = insideMonthUtc
+                },
+                // 2) Fixed in current month (numerator + denominator)
+                new IncidentReport
+                {
+                    TicketCode = "DF-SUM-FIX",
+                    RoomId = roomId,
+                    ReporterId = student.Id,
+                    CategoryId = 1,
+                    Description = "Fixed this month",
+                    Status = IncidentStatus.Fixed,
+                    RowVersion = Guid.NewGuid().ToByteArray(),
+                    CreatedAt = insideMonthUtc,
+                    FixedAt = insideMonthUtc,
+                    UpdatedAt = insideMonthUtc
+                },
+                // 3) Closed in current month (numerator + denominator, recent -> not archived)
+                new IncidentReport
+                {
+                    TicketCode = "DF-SUM-CLOSE",
+                    RoomId = roomId,
+                    ReporterId = student.Id,
+                    CategoryId = 1,
+                    Description = "Closed this month",
+                    Status = IncidentStatus.Closed,
+                    RowVersion = Guid.NewGuid().ToByteArray(),
+                    CreatedAt = insideMonthUtc,
+                    ClosedAt = nowUtc.AddHours(-2),
+                    UpdatedAt = nowUtc.AddHours(-2)
+                },
+                // 4) Closed in previous month (> 3 days ago -> archived, excluded from this month KPI)
+                new IncidentReport
+                {
+                    TicketCode = "DF-SUM-PREV",
+                    RoomId = roomId,
+                    ReporterId = student.Id,
+                    CategoryId = 1,
+                    Description = "Closed last month",
+                    Status = IncidentStatus.Closed,
+                    RowVersion = Guid.NewGuid().ToByteArray(),
+                    CreatedAt = prevMonthUtc.AddDays(-1),
+                    ClosedAt = prevMonthUtc,
+                    UpdatedAt = prevMonthUtc
+                },
+                // 5) Rejected in previous month (> 3 days ago -> archived, excluded from KPI)
+                new IncidentReport
+                {
+                    TicketCode = "DF-SUM-REJ",
+                    RoomId = roomId,
+                    ReporterId = student.Id,
+                    CategoryId = 1,
+                    Description = "Rejected last month",
+                    Status = IncidentStatus.Rejected,
+                    RowVersion = Guid.NewGuid().ToByteArray(),
+                    CreatedAt = prevMonthUtc.AddDays(-1),
+                    ClosedAt = null,
+                    UpdatedAt = prevMonthUtc
+                }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        using var warden = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.WardenCode, DormFixApiFactory.WardenPassword);
+        using var studentClient = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.StudentCode, DormFixApiFactory.StudentPassword);
+
+        (await studentClient.GetAsync("/api/incidents/summary")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var summaryResp = await warden.GetAsync("/api/incidents/summary?closedWithinDays=3");
+        summaryResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var summaryJson = JsonDocument.Parse(await summaryResp.Content.ReadAsStringAsync());
+        var data = summaryJson.RootElement.GetProperty("data");
+
+        data.GetProperty("year").GetInt32().Should().Be(nowVn.Year);
+        data.GetProperty("month").GetInt32().Should().Be(nowVn.Month);
+        data.GetProperty("totalThisMonth").GetInt32().Should().Be(3);
+        data.GetProperty("resolvedThisMonth").GetInt32().Should().Be(2);
+        data.GetProperty("resolvedRatePercent").GetInt32().Should().Be(67);
+        data.GetProperty("archivedClosedCount").GetInt32().Should().Be(2);
     }
 }

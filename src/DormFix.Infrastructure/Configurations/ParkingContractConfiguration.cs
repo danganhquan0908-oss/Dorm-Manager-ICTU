@@ -19,6 +19,8 @@ public class ParkingContractConfiguration : IEntityTypeConfiguration<ParkingCont
         builder.Property(contract => contract.CardChipReturnNote).HasMaxLength(500);
         builder.Property(contract => contract.RefundAmount).HasPrecision(18, 2);
         builder.Property(contract => contract.RefundNote).HasMaxLength(500);
+        builder.Property(contract => contract.ExpiryReminderSentForEndDate).HasColumnType("date");
+        builder.Property(contract => contract.ExpiryReminderLastError).HasMaxLength(500);
         builder.HasOne(contract => contract.Vehicle)
             .WithMany(vehicle => vehicle.Contracts)
             .HasForeignKey(contract => contract.VehicleId)
@@ -28,5 +30,6 @@ public class ParkingContractConfiguration : IEntityTypeConfiguration<ParkingCont
         builder.HasOne(contract => contract.RefundedByUser)
             .WithMany().HasForeignKey(contract => contract.RefundedBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(contract => new { contract.StudentMssv, contract.Status });
+        builder.HasIndex(contract => new { contract.Status, contract.EndDate });
     }
 }

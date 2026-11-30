@@ -28,6 +28,14 @@ public class RoomConfiguration : IEntityTypeConfiguration<Room>
             .IsRequired()
             .HasDefaultValue(0);
 
+        builder.Property(r => r.HasAirConditioner)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(r => r.HasWaterHeater)
+            .IsRequired()
+            .HasDefaultValue(false);
+
         builder.Property(r => r.ConfiguredStatus)
             .HasConversion<int?>();
 

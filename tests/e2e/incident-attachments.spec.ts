@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { getE2ePassword } from './e2e-config';
 
 const validPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNQTX6tmvyaAUIBACWKBc28sHaMAAAAAElFTkSuQmCC';
 const validPngBuffer = Buffer.from(validPngBase64, 'base64');
-const defaultPassword = 'KTX@2026';
+const defaultPassword = getE2ePassword();
 
 test('ảnh sinh viên gửi hiển thị đầy đủ trên phiếu báo cáo của quản sinh và xem phóng to được', async ({ page }) => {
   await page.goto('/');

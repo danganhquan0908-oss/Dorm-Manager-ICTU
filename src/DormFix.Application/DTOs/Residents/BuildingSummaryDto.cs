@@ -9,4 +9,6 @@ public sealed class BuildingSummaryDto
     public string DesignatedGender { get; init; } = string.Empty;
     public int TotalRooms { get; init; }
     public int Capacity { get; init; }
+    public bool HasFullAmenities { get; init; }
+    public string DefaultAmenities { get; init; } = string.Empty;
 }

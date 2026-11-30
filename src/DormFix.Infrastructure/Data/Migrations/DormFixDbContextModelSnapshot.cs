@@ -203,6 +203,201 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.ToTable("incident_reports", (string)null);
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.MeterReadingAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AdjustedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("AdjustedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NewElectricIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NewElectricMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("NewWaterIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NewWaterMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PreviousElectricMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("PreviousElectricNewIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PreviousWaterMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("PreviousWaterNewIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("UtilityMeterRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdjustedBy");
+
+                    b.HasIndex("UtilityMeterRecordId");
+
+                    b.ToTable("meter_reading_adjustments", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.NoticeTarget", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("BuildingId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OperationalNoticeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("RoomId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuildingId");
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("OperationalNoticeId", "BuildingId")
+                        .IsUnique()
+                        .HasFilter("[BuildingId] IS NOT NULL");
+
+                    b.HasIndex("OperationalNoticeId", "RoomId")
+                        .IsUnique()
+                        .HasFilter("[RoomId] IS NOT NULL");
+
+                    b.ToTable("notice_targets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_notice_targets_exclusive_target", "([BuildingId] IS NOT NULL AND [RoomId] IS NULL) OR ([BuildingId] IS NULL AND [RoomId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.NoticeTranslation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("nvarchar(5)");
+
+                    b.Property<int>("NoticeVersion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OperationalNoticeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TranslatedContent")
+                        .IsRequired()
+                        .HasMaxLength(15000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("TranslatedTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperationalNoticeId", "NoticeVersion", "Language")
+                        .IsUnique();
+
+                    b.ToTable("notice_translations", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.OperationalNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ExpectedEndAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TargetScope")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime?>("WaterRestoredAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("Category", "IsActive", "ExpectedEndAt");
+
+                    b.HasIndex("IsActive", "Priority", "CreatedAt");
+
+                    b.ToTable("operational_notices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_operational_notices_target_scope", "[TargetScope] IN (1, 2, 3)");
+                        });
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.ParkingContract", b =>
                 {
                     b.Property<int>("Id")
@@ -225,6 +420,22 @@ namespace DormFix.Infrastructure.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ExpiryReminderFailureCount")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ExpiryReminderLastAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExpiryReminderLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ExpiryReminderSentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("ExpiryReminderSentForEndDate")
                         .HasColumnType("date");
 
                     b.Property<decimal>("MonthlyFee")
@@ -273,9 +484,273 @@ namespace DormFix.Infrastructure.Data.Migrations
 
                     b.HasIndex("VehicleId");
 
+                    b.HasIndex("Status", "EndDate");
+
                     b.HasIndex("StudentMssv", "Status");
 
                     b.ToTable("parking_contracts", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRefund", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CardReturnNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CardReturnedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ParkingContractId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RefundNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RefundedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RefundedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParkingContractId");
+
+                    b.HasIndex("RefundedBy");
+
+                    b.ToTable("parking_refunds", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRenewalPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovalReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ApprovedBy")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("DefaultMonthlyFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("MaxRenewalMonths")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MonthEndRule")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("IsApproved", "UpdatedAt");
+
+                    b.ToTable("parking_renewal_policies", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRenewalRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("NewEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ParkingContractId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("PaymentTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("PreviousEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SePayCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentTransactionId");
+
+                    b.HasIndex("ParkingContractId", "Status");
+
+                    b.HasIndex("SePayCode", "Status");
+
+                    b.ToTable("parking_renewal_requests", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.PaymentException", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("AssignedRole")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Gateway")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReferenceCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ResolvedBy")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("SePayTransactionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceCode")
+                        .IsUnique()
+                        .HasFilter("[ReferenceCode] IS NOT NULL");
+
+                    b.HasIndex("ResolvedBy");
+
+                    b.HasIndex("SePayTransactionId")
+                        .IsUnique()
+                        .HasFilter("[SePayTransactionId] IS NOT NULL");
+
+                    b.HasIndex("AssignedRole", "Status");
+
+                    b.ToTable("payment_exceptions", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.PaymentTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Gateway")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ReferenceCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("RelatedId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("SePayTransactionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("TransactionDateUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("TransactionType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReferenceCode")
+                        .IsUnique();
+
+                    b.HasIndex("SePayTransactionId")
+                        .IsUnique();
+
+                    b.ToTable("payment_transactions", (string)null);
                 });
 
             modelBuilder.Entity("DormFix.Domain.Entities.ReportAttachment", b =>
@@ -445,6 +920,16 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Property<int>("Floor")
                         .HasColumnType("int");
 
+                    b.Property<bool>("HasAirConditioner")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("HasWaterHeater")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("QrToken")
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
@@ -497,6 +982,92 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.HasIndex("RoomId", "Status");
 
                     b.ToTable("room_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.RoomUtilityBill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ElectricAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal>("ElectricConsumption")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PaidByStudentMssv")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PaidByStudentName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("PaymentTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PeriodMonth")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PeriodYear")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SePayCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TariffBreakdownJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UtilityMeterRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("WaterAmount")
+                        .HasPrecision(18)
+                        .HasColumnType("decimal(18,0)");
+
+                    b.Property<decimal>("WaterConsumption")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentTransactionId");
+
+                    b.HasIndex("UtilityMeterRecordId");
+
+                    b.HasIndex("SePayCode", "Status");
+
+                    b.HasIndex("RoomId", "PeriodYear", "PeriodMonth")
+                        .IsUnique();
+
+                    b.ToTable("room_utility_bills", (string)null);
                 });
 
             modelBuilder.Entity("DormFix.Domain.Entities.SosAlert", b =>
@@ -696,6 +1267,118 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.UtilityMeterRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ElectricMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("ElectricNewIndex")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ElectricOldIndex")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PeriodMonth")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PeriodYear")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RecordedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoomId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("WaterMeterCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("WaterNewIndex")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WaterOldIndex")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordedBy");
+
+                    b.HasIndex("RoomId", "PeriodYear", "PeriodMonth")
+                        .IsUnique();
+
+                    b.ToTable("utility_meter_records", (string)null);
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.UtilityTariff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovalReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ApprovedBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ElectricRate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PricingModel")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TaxPolicy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TierScheduleJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("VatRatePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("WaterRate")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("decimal(18,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("IsApproved", "EffectiveFrom", "EffectiveTo");
+
+                    b.ToTable("utility_tariffs", (string)null);
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.Vehicle", b =>
                 {
                     b.Property<int>("Id")
@@ -734,6 +1417,78 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.ToTable("vehicles", (string)null);
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.VehicleChangeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MediaType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PreviousLicensePlate")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ProposedLicensePlate")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ProposedVehicleType")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("RegistrationImageUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("RequestType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReviewedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("StudentMssv")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewedBy");
+
+                    b.HasIndex("StudentMssv");
+
+                    b.HasIndex("Status", "SubmittedAt");
+
+                    b.HasIndex("VehicleId", "Status");
+
+                    b.ToTable("vehicle_change_requests", (string)null);
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.IncidentReport", b =>
                 {
                     b.HasOne("DormFix.Domain.Entities.EquipmentCategory", "Category")
@@ -768,6 +1523,72 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("Room");
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.MeterReadingAdjustment", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Adjuster")
+                        .WithMany()
+                        .HasForeignKey("AdjustedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.UtilityMeterRecord", "UtilityMeterRecord")
+                        .WithMany("Adjustments")
+                        .HasForeignKey("UtilityMeterRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Adjuster");
+
+                    b.Navigation("UtilityMeterRecord");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.NoticeTarget", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.Building", "Building")
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DormFix.Domain.Entities.OperationalNotice", "Notice")
+                        .WithMany("Targets")
+                        .HasForeignKey("OperationalNoticeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.Room", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Building");
+
+                    b.Navigation("Notice");
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.NoticeTranslation", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.OperationalNotice", "Notice")
+                        .WithMany("Translations")
+                        .HasForeignKey("OperationalNoticeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notice");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.OperationalNotice", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Publisher")
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Publisher");
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.ParkingContract", b =>
                 {
                     b.HasOne("DormFix.Domain.Entities.User", "CardChipReturnedByUser")
@@ -791,6 +1612,63 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("RefundedByUser");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRefund", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.ParkingContract", "ParkingContract")
+                        .WithMany("Refunds")
+                        .HasForeignKey("ParkingContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.User", "RefundedByUser")
+                        .WithMany()
+                        .HasForeignKey("RefundedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ParkingContract");
+
+                    b.Navigation("RefundedByUser");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRenewalPolicy", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "ApprovedByUser")
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ApprovedByUser");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingRenewalRequest", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.ParkingContract", "ParkingContract")
+                        .WithMany("RenewalRequests")
+                        .HasForeignKey("ParkingContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.PaymentTransaction", "PaymentTransaction")
+                        .WithMany()
+                        .HasForeignKey("PaymentTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ParkingContract");
+
+                    b.Navigation("PaymentTransaction");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.PaymentException", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Resolver")
+                        .WithMany()
+                        .HasForeignKey("ResolvedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Resolver");
                 });
 
             modelBuilder.Entity("DormFix.Domain.Entities.ReportAttachment", b =>
@@ -871,6 +1749,32 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.RoomUtilityBill", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.PaymentTransaction", "PaymentTransaction")
+                        .WithMany()
+                        .HasForeignKey("PaymentTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DormFix.Domain.Entities.Room", "Room")
+                        .WithMany("UtilityBills")
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.UtilityMeterRecord", "MeterRecord")
+                        .WithMany()
+                        .HasForeignKey("UtilityMeterRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MeterRecord");
+
+                    b.Navigation("PaymentTransaction");
+
+                    b.Navigation("Room");
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.SosAlert", b =>
                 {
                     b.HasOne("DormFix.Domain.Entities.User", "AcknowledgingWarden")
@@ -907,6 +1811,53 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("Room");
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.UtilityMeterRecord", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Recorder")
+                        .WithMany()
+                        .HasForeignKey("RecordedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DormFix.Domain.Entities.Room", "Room")
+                        .WithMany("UtilityMeterRecords")
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Recorder");
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.UtilityTariff", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Approver")
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Approver");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.VehicleChangeRequest", b =>
+                {
+                    b.HasOne("DormFix.Domain.Entities.User", "Reviewer")
+                        .WithMany()
+                        .HasForeignKey("ReviewedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("DormFix.Domain.Entities.Vehicle", "Vehicle")
+                        .WithMany("ChangeRequests")
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reviewer");
+
+                    b.Navigation("Vehicle");
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.Building", b =>
                 {
                     b.Navigation("Rooms");
@@ -924,6 +1875,20 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("StatusLogs");
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.OperationalNotice", b =>
+                {
+                    b.Navigation("Targets");
+
+                    b.Navigation("Translations");
+                });
+
+            modelBuilder.Entity("DormFix.Domain.Entities.ParkingContract", b =>
+                {
+                    b.Navigation("Refunds");
+
+                    b.Navigation("RenewalRequests");
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.Room", b =>
                 {
                     b.Navigation("Assignments");
@@ -931,6 +1896,10 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("IncidentReports");
 
                     b.Navigation("Users");
+
+                    b.Navigation("UtilityBills");
+
+                    b.Navigation("UtilityMeterRecords");
                 });
 
             modelBuilder.Entity("DormFix.Domain.Entities.SosAlert", b =>
@@ -949,8 +1918,15 @@ namespace DormFix.Infrastructure.Data.Migrations
                     b.Navigation("TriggeredSosAlerts");
                 });
 
+            modelBuilder.Entity("DormFix.Domain.Entities.UtilityMeterRecord", b =>
+                {
+                    b.Navigation("Adjustments");
+                });
+
             modelBuilder.Entity("DormFix.Domain.Entities.Vehicle", b =>
                 {
+                    b.Navigation("ChangeRequests");
+
                     b.Navigation("Contracts");
                 });
 #pragma warning restore 612, 618
