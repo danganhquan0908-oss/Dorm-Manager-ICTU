@@ -30,6 +30,7 @@ public sealed class AuthController : ControllerBase
     private readonly IMicrosoftSsoService _microsoftSso;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<AuthController> _logger;
+    private readonly IConfiguration? _configuration;
 
     public AuthController(
         DormFixDbContext context,
@@ -39,7 +40,8 @@ public sealed class AuthController : ControllerBase
         LoginAttemptTracker loginAttemptTracker,
         IMicrosoftSsoService microsoftSso,
         IMemoryCache memoryCache,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        IConfiguration? configuration = null)
     {
         _context = context;
         _passwordHasher = passwordHasher;
@@ -49,6 +51,7 @@ public sealed class AuthController : ControllerBase
         _microsoftSso = microsoftSso;
         _memoryCache = memoryCache;
         _logger = logger;
+        _configuration = configuration;
     }
 
     private sealed record PendingMicrosoftAuthState(string Nonce, string CodeVerifier, string RedirectUri, bool ReturnToMobile);
@@ -119,7 +122,15 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<MicrosoftSsoConfigResponse>), StatusCodes.Status200OK)]
     public IActionResult GetMicrosoftSsoConfig()
     {
-        var config = new MicrosoftSsoConfigResponse(_microsoftSso.IsConfigured, _microsoftSso.StudentEmailDomain);
+        var rawFormUrl = _configuration?["Residency:VerificationFormUrl"]?.Trim();
+        var verificationFormUrl = Uri.TryCreate(rawFormUrl, UriKind.Absolute, out var parsedUri)
+            && (parsedUri.Scheme == Uri.UriSchemeHttp || parsedUri.Scheme == Uri.UriSchemeHttps)
+            ? parsedUri.AbsoluteUri
+            : null;
+        var config = new MicrosoftSsoConfigResponse(
+            _microsoftSso.IsConfigured,
+            _microsoftSso.StudentEmailDomain,
+            verificationFormUrl);
         return Ok(ApiResponse<MicrosoftSsoConfigResponse>.Ok(config));
     }
 

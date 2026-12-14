@@ -39,6 +39,36 @@ public sealed class MicrosoftSsoTests
 
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         body.RootElement.GetProperty("data").GetProperty("enabled").GetBoolean().Should().BeFalse();
+        body.RootElement.GetProperty("data").GetProperty("verificationFormUrl").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Microsoft_config_exposes_valid_https_verification_form_url_and_ignores_unsafe_schemes()
+    {
+        using var baseFactory = new DormFixApiFactory();
+        await baseFactory.InitializeDatabaseAsync();
+
+        using var validFactory = baseFactory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Residency:VerificationFormUrl", "https://forms.office.com/r/KtxDemoForm123"));
+        using var validClient = validFactory.CreateClient();
+
+        var validResponse = await validClient.GetAsync("/api/auth/microsoft/config");
+        validResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        using (var validDoc = JsonDocument.Parse(await validResponse.Content.ReadAsStringAsync()))
+        {
+            validDoc.RootElement.GetProperty("data").GetProperty("verificationFormUrl").GetString()
+                .Should().Be("https://forms.office.com/r/KtxDemoForm123");
+        }
+
+        using var unsafeFactory = baseFactory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Residency:VerificationFormUrl", "javascript:alert(1)"));
+        using var unsafeClient = unsafeFactory.CreateClient();
+
+        var unsafeResponse = await unsafeClient.GetAsync("/api/auth/microsoft/config");
+        unsafeResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var unsafeDoc = JsonDocument.Parse(await unsafeResponse.Content.ReadAsStringAsync());
+        unsafeDoc.RootElement.GetProperty("data").GetProperty("verificationFormUrl").ValueKind
+            .Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

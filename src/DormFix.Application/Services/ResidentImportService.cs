@@ -1219,7 +1219,9 @@ public sealed class ResidentImportService
         {
             ascii,
             withoutBuildingPrefix,
+            NormalizeRoomNumber(withoutBuildingPrefix),
             withoutBuildingSuffix,
+            NormalizeRoomNumber(withoutBuildingSuffix),
             compact
         };
 

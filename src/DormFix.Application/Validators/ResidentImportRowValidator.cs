@@ -9,7 +9,16 @@ namespace DormFix.Application.Validators;
 /// <summary>Validates workbook fields and the date formats accepted by the residency import.</summary>
 public sealed class ResidentImportRowValidator
 {
-    private static readonly string[] AcceptedDateFormats = ["yyyy-MM-dd", "dd/MM/yyyy", "d/M/yyyy", "MM/dd/yyyy"];
+    private static readonly string[] AcceptedDateFormats =
+    [
+        "yyyy-MM-dd",
+        "dd/MM/yyyy",
+        "d/M/yyyy",
+        "dd-MM-yyyy",
+        "d-M-yyyy",
+        "MM/dd/yyyy",
+        "M/d/yyyy"
+    ];
     private static readonly Regex StudentCodePattern = new("^(?=.*\\d)[A-Za-z0-9]{1,20}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex PhonePattern = new(@"^\+?[0-9\s().-]{7,50}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -55,12 +64,17 @@ public sealed class ResidentImportRowValidator
             try { return DateOnly.FromDateTime(DateTime.FromOADate(excelSerial)); }
             catch (ArgumentException) { return null; }
         }
-        return DateOnly.TryParseExact(value.Trim(), AcceptedDateFormats, CultureInfo.GetCultureInfo("vi-VN"), DateTimeStyles.None, out var parsed)
+        var trimmed = Regex.Replace(
+            value.Trim(),
+            @"(?:T|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*[AP]M)?$",
+            string.Empty,
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return DateOnly.TryParseExact(trimmed, AcceptedDateFormats, CultureInfo.GetCultureInfo("vi-VN"), DateTimeStyles.None, out var parsed)
             ? parsed
             : null;
     }
 
-    public static string NormalizeRoomNumber(string value) => Regex.Replace(value.Trim(), @"^(p\.?\s*)", string.Empty, RegexOptions.IgnoreCase).Trim();
+    public static string NormalizeRoomNumber(string value) => Regex.Replace(value.Trim(), @"^(?:ph[oòóỏõọôồốổỗộ]ng\.?\s*|p\.?\s*)", string.Empty, RegexOptions.IgnoreCase).Trim();
 
     private static bool IsEmail(string value)
     {

@@ -1264,6 +1264,69 @@
       line-height: 1.4;
     }
 
+    .df-verification-banner {
+      display: none;
+      margin-top: 14px;
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: #FFFBEB;
+      border: 1px solid #F59E0B;
+      color: #78350F;
+      font-size: 12.5px;
+      line-height: 1.45;
+      text-align: left;
+    }
+
+    .df-verification-banner-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #92400E;
+    }
+
+    .df-verification-banner-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #D97706;
+      color: #FFFFFF !important;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      transition: background 0.15s ease;
+    }
+
+    .df-verification-banner-btn:hover {
+      background: #B45309;
+    }
+
+    .df-verification-inline-wrap {
+      display: none;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #CBD5E1;
+    }
+
+    .df-verification-inline-link {
+      color: var(--df-cobalt);
+      font-weight: 700;
+      text-decoration: underline;
+    }
+
+    html[data-theme="dark"] .df-verification-banner {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #FDE68A;
+    }
+
+    html[data-theme="dark"] .df-verification-banner-title {
+      color: #FCD34D;
+    }
+
     /* ==========================================================================
        VIEW 2: DESKTOP WARDEN DASHBOARD (1440px Canvas)
        ========================================================================== */
@@ -4558,8 +4621,20 @@
                 <div class="df-sso-hint" id="microsoftSsoHint">Dành cho sinh viên nội trú có email Microsoft của trường (@ms.ictu.edu.vn)</div>
               </div>
 
+              <div id="residentVerificationBanner" class="df-verification-banner" role="alert">
+                <div class="df-verification-banner-title">Chưa tìm thấy thông tin tạm trú khớp tài khoản</div>
+                <div id="residentVerificationBannerText">Nếu bạn đang ở KTX nhưng chưa đăng nhập được, vui lòng điền biểu mẫu khai báo bổ sung thông tin tạm trú để Ban Quản lý KTX xác thực và cập nhật.</div>
+                <a id="residentVerificationFormBtn" class="df-verification-banner-btn" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">
+                  Điền biểu mẫu xác thực / bổ sung tạm trú
+                </a>
+              </div>
+
               <div class="forgot-pwd-box" style="margin-top: 16px;">
                 <strong>Hỗ trợ tài khoản:</strong> Sinh viên hoặc cán bộ gặp sự cố đăng nhập vui lòng liên hệ Ban Quản lý KTX qua kênh hỗ trợ chính thức của trường.
+                <div id="loginVerificationFormLinkWrap" class="df-verification-inline-wrap">
+                  Chưa đăng nhập được hoặc sai thông tin phòng?
+                  <a id="loginVerificationFormLink" class="df-verification-inline-link" href="#" target="_blank" rel="noopener noreferrer">Khai báo bổ sung tạm trú tại đây</a>
+                </div>
               </div>
             </div>
           </div>
@@ -7295,12 +7370,13 @@
           if (result && result.data) {
             this.microsoftSsoConfig = {
               enabled: Boolean(result.data.enabled),
-              studentEmailDomain: result.data.studentEmailDomain || "ms.ictu.edu.vn"
+              studentEmailDomain: result.data.studentEmailDomain || "ms.ictu.edu.vn",
+              verificationFormUrl: result.data.verificationFormUrl || null
             };
           }
         } catch (err) {
           console.warn("[DormFix API] Microsoft SSO config error:", err);
-          this.microsoftSsoConfig = { enabled: false, studentEmailDomain: "ms.ictu.edu.vn" };
+          this.microsoftSsoConfig = { enabled: false, studentEmailDomain: "ms.ictu.edu.vn", verificationFormUrl: null };
         }
         return this.microsoftSsoConfig;
       },
@@ -11261,6 +11337,12 @@
       provider_error: "Đăng nhập Microsoft gặp lỗi từ phía nhà cung cấp. Vui lòng thử lại."
     };
 
+    function sanitizeExternalHttpUrl(rawUrl) {
+      if (!rawUrl || typeof rawUrl !== "string") return null;
+      const trimmed = rawUrl.trim();
+      return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+    }
+
     function updateMicrosoftSsoUi(config) {
       const hint = document.getElementById("microsoftSsoHint");
       const domain = (config && config.studentEmailDomain) || "ms.ictu.edu.vn";
@@ -11269,9 +11351,51 @@
           ? `Dành cho sinh viên nội trú có email Microsoft của trường (@${domain})`
           : `Sẵn sàng kết nối Microsoft (@${domain}) — cần cấu hình MicrosoftAuth:ClientSecret trên máy chủ`;
       }
+
+      const safeFormUrl = sanitizeExternalHttpUrl(config && config.verificationFormUrl);
+      const inlineWrap = document.getElementById("loginVerificationFormLinkWrap");
+      const inlineLink = document.getElementById("loginVerificationFormLink");
+      if (inlineWrap && inlineLink) {
+        if (safeFormUrl) {
+          inlineLink.href = safeFormUrl;
+          inlineWrap.style.display = "block";
+        } else {
+          inlineWrap.style.display = "none";
+          inlineLink.removeAttribute("href");
+        }
+      }
+    }
+
+    function showResidentVerificationBanner(errorMessage) {
+      const banner = document.getElementById("residentVerificationBanner");
+      const textEl = document.getElementById("residentVerificationBannerText");
+      const btnEl = document.getElementById("residentVerificationFormBtn");
+      if (!banner || !textEl || !btnEl) return;
+
+      const safeFormUrl = sanitizeExternalHttpUrl(
+        window.DormFixApiClient && DormFixApiClient.microsoftSsoConfig && DormFixApiClient.microsoftSsoConfig.verificationFormUrl
+      );
+      textEl.textContent = safeFormUrl
+        ? `${errorMessage} Vui lòng bấm nút bên dưới để khai báo lại thông tin tạm trú cho Ban Quản lý KTX xác thực.`
+        : `${errorMessage} Vui lòng điền biểu mẫu bổ sung tạm trú từ thông báo của Ban Quản lý KTX để được cập nhật tài khoản.`;
+
+      if (safeFormUrl) {
+        btnEl.href = safeFormUrl;
+        btnEl.style.display = "inline-flex";
+      } else {
+        btnEl.style.display = "none";
+        btnEl.removeAttribute("href");
+      }
+      banner.style.display = "block";
+    }
+
+    function hideResidentVerificationBanner() {
+      const banner = document.getElementById("residentVerificationBanner");
+      if (banner) banner.style.display = "none";
     }
 
     async function handleMicrosoftLogin() {
+      hideResidentVerificationBanner();
       const btn = document.getElementById("btnMicrosoftLogin");
       const label = document.getElementById("btnMicrosoftLoginText");
       if (!window.DormFixApiClient || !DormFixApiClient.isLive) {
@@ -11357,8 +11481,13 @@
       if (ssoError) {
         const message = MICROSOFT_SSO_ERROR_MESSAGES[ssoError] || MICROSOFT_SSO_ERROR_MESSAGES.provider_error;
         showToast(message, "error");
+        if (ssoError === "not_resident" || ssoError === "no_active_room" || ssoError === "inactive_account") {
+          showResidentVerificationBanner(message);
+        }
         return false;
       }
+
+      hideResidentVerificationBanner();
 
       if (!window.DormFixApiClient || !DormFixApiClient.isLive) {
         showToast("Không thể kết nối Backend để hoàn tất đăng nhập Microsoft.", "error");

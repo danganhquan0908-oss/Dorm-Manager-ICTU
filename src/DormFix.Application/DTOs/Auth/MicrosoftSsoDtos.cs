@@ -4,7 +4,8 @@ namespace DormFix.Application.DTOs.Auth;
 
 public sealed record MicrosoftSsoConfigResponse(
     bool Enabled,
-    string? StudentEmailDomain);
+    string? StudentEmailDomain,
+    string? VerificationFormUrl = null);
 
 public sealed class MicrosoftExchangeRequest
 {
