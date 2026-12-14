@@ -277,7 +277,13 @@ if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
             else if (usePostgresDatabase)
             {
                 logger.LogInformation("Ensuring PostgreSQL database schema exists.");
-                await context.Database.EnsureCreatedAsync();
+                var created = await context.Database.EnsureCreatedAsync();
+                if (!created && !await PostgresRequiredTablesExistAsync(context))
+                {
+                    logger.LogWarning("Detected incomplete PostgreSQL schema from an earlier interrupted initialization; recreating public schema cleanly.");
+                    await context.Database.ExecuteSqlRawAsync("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+                    await context.Database.EnsureCreatedAsync();
+                }
             }
             else
             {
@@ -351,6 +357,37 @@ static string NormalizePostgresConnectionString(string raw)
     }
 
     return csb.ConnectionString;
+}
+
+static async Task<bool> PostgresRequiredTablesExistAsync(DormFixDbContext context)
+{
+    var requiredTables = new[] { "operational_notices", "notice_targets", "room_utility_bills", "vehicles" };
+    var connection = context.Database.GetDbConnection();
+    var shouldClose = connection.State != System.Data.ConnectionState.Open;
+    if (shouldClose)
+        await connection.OpenAsync();
+
+    try
+    {
+        foreach (var tableName in requiredTables)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT to_regclass(@tableName)::text;";
+            var param = cmd.CreateParameter();
+            param.ParameterName = "@tableName";
+            param.Value = $"public.{tableName}";
+            cmd.Parameters.Add(param);
+            var scalar = await cmd.ExecuteScalarAsync();
+            if (scalar is null || scalar is DBNull || string.IsNullOrWhiteSpace(scalar.ToString()))
+                return false;
+        }
+        return true;
+    }
+    finally
+    {
+        if (shouldClose)
+            await connection.CloseAsync();
+    }
 }
 
 public partial class Program;

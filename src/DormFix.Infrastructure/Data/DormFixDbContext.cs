@@ -119,6 +119,19 @@ public class DormFixDbContext : DbContext, IDormFixDbContext
                         index.SetFilter(filter.Replace('[', '"').Replace(']', '"'));
                     }
                 }
+
+                foreach (var checkConstraint in entityType.GetCheckConstraints().ToList())
+                {
+                    if (!string.IsNullOrWhiteSpace(checkConstraint.Name)
+                        && !string.IsNullOrWhiteSpace(checkConstraint.Sql)
+                        && checkConstraint.Sql.Contains('['))
+                    {
+                        var constraintName = checkConstraint.Name;
+                        var convertedSql = checkConstraint.Sql.Replace('[', '"').Replace(']', '"');
+                        entityType.RemoveCheckConstraint(constraintName);
+                        entityType.AddCheckConstraint(constraintName, convertedSql);
+                    }
+                }
             }
         }
     }
