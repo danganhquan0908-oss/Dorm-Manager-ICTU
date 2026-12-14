@@ -31,6 +31,7 @@ src/DormFix.Api/App_Data/
 src/DormFix.Api/dormfix_fallback.db*
 **/appsettings.Local.json
 **/appsettings.*.local.json
+**/appsettings.Production.json
 .env
 .env.*
 !.env.example

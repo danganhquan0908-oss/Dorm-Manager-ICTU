@@ -36,6 +36,15 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
     [GeneratedRegex(@"^(\d{1,3}(?:,\d{3})+)$", RegexOptions.CultureInvariant)]
     private static partial Regex CommaThousandsRegex();
 
+    [GeneratedRegex(@"gia\s*(\d[\d\.,]*)\s*\+\s*vat\s*(\d+)\s*%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ElectricRateHeaderRegex();
+
+    [GeneratedRegex(@"tieu\s*thu\s*\*\s*(\d[\d\.,]*)\s*d?\s*\*\s*vat\s*(\d+)\s*%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UtilityFormulaRateHeaderRegex();
+
+    [GeneratedRegex(@"3\s*=\s*2\s*-\s*1(?<between>.*?)5\s*=\s*(?:4\s*\*\s*3|3\s*\*\s*4)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FormulaRowElectricSpanRegex();
+
     public async Task<ParsedUtilityWorkbook> ReadAsync(Stream fileStream, string fileName, CancellationToken cancellationToken = default)
     {
         var ext = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
@@ -176,7 +185,10 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
 
                 if (result.ElectricHeaderNote is null && normalized.Contains("gia", StringComparison.OrdinalIgnoreCase) && normalized.Contains("vat", StringComparison.OrdinalIgnoreCase))
                     result.ElectricHeaderNote = CollapseWhitespace(raw);
-                if (result.WaterHeaderNote is null && normalized.Contains("11800", StringComparison.OrdinalIgnoreCase))
+                if (result.WaterHeaderNote is null
+                    && !normalized.Contains("thoat nuoc", StringComparison.OrdinalIgnoreCase)
+                    && (normalized.Contains("11800", StringComparison.OrdinalIgnoreCase)
+                        || (normalized.Contains("tieu thu", StringComparison.OrdinalIgnoreCase) && normalized.Contains("vat", StringComparison.OrdinalIgnoreCase))))
                     result.WaterHeaderNote = CollapseWhitespace(raw);
                 if (result.DrainageHeaderNote is null && normalized.Contains("thoat nuoc", StringComparison.OrdinalIgnoreCase))
                     result.DrainageHeaderNote = CollapseWhitespace(raw);
@@ -280,7 +292,9 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
 
     private static GridColumnMap? DetectGridColumnMap(SortedDictionary<int, Dictionary<int, CellValue>> grid)
     {
-        // Strategy 1: Official KTX formula index row: "1 | 2 | 3=2-1 | 4 | 5=4*3 | 6 | 7 | 8=7-6 | 9 | 10 | 11 | 12=11+5"
+        // Strategy 1: Official KTX formula index row:
+        // - 14-column: "1 | 2 | 3=2-1 | 4 | 5=4*3 | 6 | 7 | 8=7-6 | 9 | 10 | 11 | 12=11+5"
+        // - 13-column: "1 | 2 | 3=2-1 | 5=4*3 | 6 | 7 | 8=7-6 | 9 | 10 | 11 | 12=11+5" (col 4 hidden/omitted)
         foreach (var (rowNum, cells) in grid.Where(kv => kv.Key <= 15))
         {
             var col3 = cells.FirstOrDefault(c => NormalizeCompact(c.Value.Text) is "3=2-1" or "321");
@@ -288,6 +302,33 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             if (col3.Value is not null && col8.Value is not null)
             {
                 var elecConsCol = col3.Key;
+                var formulaWaterOldCol = col8.Key - 2;
+                var col4Cell = cells.FirstOrDefault(c => c.Key > elecConsCol && c.Key < formulaWaterOldCol && NormalizeCompact(c.Value.Text) == "4");
+                var col5Cell = cells.FirstOrDefault(c => c.Key > elecConsCol && c.Key < formulaWaterOldCol && NormalizeCompact(c.Value.Text) is "5=4*3" or "5=3*4" or "543" or "5");
+
+                int electricPriceCol;
+                int electricAmountCol;
+                if (col4Cell.Value is not null)
+                {
+                    electricPriceCol = col4Cell.Key;
+                    electricAmountCol = col5Cell.Value is not null ? col5Cell.Key : electricPriceCol + 1;
+                }
+                else if (col5Cell.Value is not null && col5Cell.Key == elecConsCol + 1)
+                {
+                    electricPriceCol = -1;
+                    electricAmountCol = col5Cell.Key;
+                }
+                else if (formulaWaterOldCol - elecConsCol == 2)
+                {
+                    electricPriceCol = -1;
+                    electricAmountCol = elecConsCol + 1;
+                }
+                else
+                {
+                    electricPriceCol = elecConsCol + 1;
+                    electricAmountCol = elecConsCol + 2;
+                }
+
                 return new GridColumnMap
                 {
                     HeaderEndRow = rowNum,
@@ -296,9 +337,9 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                     ElectricOldCol = elecConsCol - 2,
                     ElectricNewCol = elecConsCol - 1,
                     ElectricConsCol = elecConsCol,
-                    ElectricPriceCol = elecConsCol + 1,
-                    ElectricAmountCol = elecConsCol + 2,
-                    WaterOldCol = col8.Key - 2,
+                    ElectricPriceCol = electricPriceCol,
+                    ElectricAmountCol = electricAmountCol,
+                    WaterOldCol = formulaWaterOldCol,
                     WaterNewCol = col8.Key - 1,
                     WaterConsCol = col8.Key,
                     WaterSupplyCol = col8.Key + 1,
@@ -357,7 +398,7 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                 WaterOldCol = wOld,
                 WaterNewCol = chiSoCuoiCols[1],
                 WaterConsCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 8, "sotieuthu", "tieuthu") ?? -1,
-                WaterSupplyCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 8, "11800", "vat5") ?? -1,
+                WaterSupplyCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 8, "13400", "11800", "vat5", "nuocsach") ?? -1,
                 WaterDrainageCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 8, "thoatnuoc", "1500") ?? -1,
                 WaterAmountCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 8, "tongtiennuoc", "tiennuoc") ?? -1,
                 TotalAmountCol = FindColInRange(colHeaders, chiSoCuoiCols[1] + 1, chiSoCuoiCols[1] + 10, "tongphaithu", "tongcong") ?? -1,
@@ -465,16 +506,39 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             }
         }
 
-        if (fullNormalized.Contains("2380", StringComparison.OrdinalIgnoreCase) && fullNormalized.Contains("vat 8%", StringComparison.OrdinalIgnoreCase))
+        var electricNoteMatch = ElectricRateHeaderRegex().Match(fullNormalized);
+        if (electricNoteMatch.Success)
+            result.ElectricHeaderNote = $"Giá {electricNoteMatch.Groups[1].Value}+VAT {electricNoteMatch.Groups[2].Value}%";
+        else if (fullNormalized.Contains("2380", StringComparison.OrdinalIgnoreCase) && fullNormalized.Contains("vat 8%", StringComparison.OrdinalIgnoreCase))
             result.ElectricHeaderNote = "Giá 2380+VAT 8%";
-        if (fullNormalized.Contains("11800", StringComparison.OrdinalIgnoreCase))
+
+        foreach (Match rateMatch in UtilityFormulaRateHeaderRegex().Matches(fullNormalized))
+        {
+            var lookbehindStart = Math.Max(0, rateMatch.Index - 45);
+            var preceding = fullNormalized[lookbehindStart..rateMatch.Index];
+            var rateVal = rateMatch.Groups[1].Value;
+            var vatVal = rateMatch.Groups[2].Value;
+            if (preceding.Contains("thoat nuoc", StringComparison.OrdinalIgnoreCase))
+            {
+                result.DrainageHeaderNote ??= $"DV thoát nước (Tiêu thụ*{rateVal}đ*VAT {vatVal}%)";
+            }
+            else
+            {
+                result.WaterHeaderNote ??= $"Tiêu thụ*{rateVal}*VAT {vatVal}%";
+            }
+        }
+
+        if (result.WaterHeaderNote is null && fullNormalized.Contains("11800", StringComparison.OrdinalIgnoreCase))
             result.WaterHeaderNote = "Tiêu thụ*11800*VAT 5%";
-        if (fullNormalized.Contains("1500", StringComparison.OrdinalIgnoreCase) && fullNormalized.Contains("thoat nuoc", StringComparison.OrdinalIgnoreCase))
+        if (result.DrainageHeaderNote is null && fullNormalized.Contains("1500", StringComparison.OrdinalIgnoreCase) && fullNormalized.Contains("thoat nuoc", StringComparison.OrdinalIgnoreCase))
             result.DrainageHeaderNote = "DV thoát nước (Tiêu thụ*1500đ*VAT 8%)";
 
-        // Parse each line matching the KTX 12-to-14 token utility row structure
+        // Detect whether column 4 (electric unit price) is present (14-col) or hidden/omitted (13-col)
+        var pdfHasElectricPriceColumn = DetectPdfHasElectricPriceColumn(pdfLines, fullNormalized);
+
+        // Parse each line matching either 14-column (11–12 numbers) or 13-column (10–11 numbers) KTX utility row structure
         var rowIndex = 0;
-        var invalidUtilityRowCount = 0;
+        var skippedSuspiciousLines = new List<string>();
         var buildingLabels = new List<(int PageIndex, double Y, string BuildingCode)>();
         var parsedRows = new List<(ParsedUtilitySheetRow Row, int PageIndex, double Y)>();
         foreach (var pdfLine in pdfLines)
@@ -489,81 +553,64 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                 continue;
             }
 
-            // Tokenize while keeping compound room labels like "TH bé", "TH to" together
+            if (IsPdfNonDataLine(line))
+                continue;
+
+            // Tokenize while keeping compound room labels like "TH bé", "TH to", "TH1 A4", "P 1" together
             var tokens = TokenizePdfUtilityLine(line);
             if (tokens.Count == 0) continue;
 
             var idx = 0;
-            if (BuildingCodeRegex().IsMatch(tokens[0]) && tokens.Count > 1)
+            // Handle optional leading STT before building code (e.g. "1 A1 P1 ...")
+            if (tokens.Count >= 3 && int.TryParse(tokens[0], NumberStyles.None, CultureInfo.InvariantCulture, out _) && BuildingCodeRegex().IsMatch(tokens[1]))
             {
-                buildingLabels.Add((pdfLine.PageIndex, pdfLine.Y, tokens[0].ToUpperInvariant()));
                 idx = 1;
             }
 
+            if (BuildingCodeRegex().IsMatch(tokens[idx]) && tokens.Count > idx + 1)
+            {
+                buildingLabels.Add((pdfLine.PageIndex, pdfLine.Y, tokens[idx].ToUpperInvariant()));
+                idx++;
+            }
+
+            if (idx >= tokens.Count) continue;
             var roomLabel = tokens[idx];
-            if (NormalizeCompact(roomLabel) is "1" && tokens.Count > idx + 2 && tokens[idx + 2].Contains('='))
+            if (NormalizeCompact(roomLabel) is "1" && tokens.Count > idx + 2 && tokens.Skip(idx).Any(t => t.Contains('=')))
                 continue; // skip formula row "1 2 3=2-1 ..."
 
-            // Expected numeric sequence after roomLabel:
-            // [0] elecOld, [1] elecNew, [2] elecCons, [3] elecPrice, [4] elecAmount,
-            // [5] waterOld, [6] waterNew, [7] waterCons, [8] waterSupply, [9] waterDrainage,
-            // ([10] waterAmount optional if blank on negative rows), [last] totalAmount
-            var remaining = tokens.Skip(idx + 1).ToList();
-            if (!IsPdfUtilityRowCandidate(roomLabel, remaining)) continue;
-            // Excel-exported PDFs can place heading fragments on the same reconstructed line as a
-            // room row. Ignore those fragments, but require a complete, unambiguous numeric column run.
-            remaining = remaining.Where(token => TryParseNumber(token, false, out _)).ToList();
-            if (remaining.Count is < 11 or > 12)
+            var rawRemaining = tokens.Skip(idx + 1).ToList();
+            if (!IsPdfUtilityRowCandidate(roomLabel, rawRemaining)) continue;
+
+            var numericTokens = rawRemaining.Where(token => TryParseNumber(token, false, out _)).ToList();
+            var realDigitCount = rawRemaining.Count(IsRealNumericToken);
+            if (realDigitCount < 4)
+                continue;
+
+            if (numericTokens.Count is < 10 or > 12)
             {
-                invalidUtilityRowCount++;
+                if (IsLikelyRoomIdentifier(roomLabel) && realDigitCount >= 5)
+                    skippedSuspiciousLines.Add($"{roomLabel} ({numericTokens.Count} cột số)");
                 continue;
             }
 
-            if (!TryParseNumber(remaining[0], false, out var eOldDec)
-                || !TryParseNumber(remaining[1], false, out var eNewDec)
-                || !TryParseNumber(remaining[2], false, out var eConsDec)
-                || !TryParseNumber(remaining[3], false, out var ePriceDec)
-                || !TryParseNumber(remaining[4], false, out var eAmtDec)
-                || !TryParseNumber(remaining[5], false, out var wOldDec)
-                || !TryParseNumber(remaining[6], false, out var wNewDec)
-                || !TryParseNumber(remaining[7], false, out var wConsDec)
-                || !TryParseNumber(remaining[8], false, out var wSupplyDec)
-                || !TryParseNumber(remaining[9], false, out var wDrainDec))
+            if (!TryParsePdfUtilityRowNumbers(
+                numericTokens,
+                pdfHasElectricPriceColumn,
+                out var electricOldIndex,
+                out var electricNewIndex,
+                out var eConsDec,
+                out var ePriceDec,
+                out var eAmtDec,
+                out var waterOldIndex,
+                out var waterNewIndex,
+                out var wConsDec,
+                out var wSupplyDec,
+                out var wDrainDec,
+                out var wAmt,
+                out var grandTotal))
             {
-                invalidUtilityRowCount++;
-                continue;
-            }
-
-            if (!TryConvertPdfMeterIndex(eOldDec, out var electricOldIndex)
-                || !TryConvertPdfMeterIndex(eNewDec, out var electricNewIndex)
-                || !TryConvertPdfMeterIndex(wOldDec, out var waterOldIndex)
-                || !TryConvertPdfMeterIndex(wNewDec, out var waterNewIndex))
-            {
-                invalidUtilityRowCount++;
-                continue;
-            }
-
-            decimal? wAmt = null;
-            decimal? grandTotal = null;
-            if (remaining.Count >= 12)
-            {
-                if (!TryParseNumber(remaining[10], false, out var wTotalDec)
-                    || !TryParseNumber(remaining[11], false, out var gTotalDec))
-                {
-                    invalidUtilityRowCount++;
-                    continue;
-                }
-                wAmt = wTotalDec;
-                grandTotal = gTotalDec;
-            }
-            else if (TryParseNumber(remaining[10], false, out var gOnlyDec))
-            {
-                wAmt = Math.Max(0m, wSupplyDec + wDrainDec);
-                grandTotal = gOnlyDec;
-            }
-            else
-            {
-                invalidUtilityRowCount++;
+                if (IsLikelyRoomIdentifier(roomLabel))
+                    skippedSuspiciousLines.Add($"{roomLabel} ({numericTokens.Count} cột số)");
                 continue;
             }
 
@@ -588,51 +635,447 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             }, pdfLine.PageIndex, pdfLine.Y));
         }
 
-        if (invalidUtilityRowCount > 0)
-            throw new InvalidDataException($"Không thể đọc an toàn {invalidUtilityRowCount} dòng dữ liệu điện nước trong tệp PDF. Hệ thống đã hủy toàn bộ kết quả tiền kiểm tra để tránh phát hành hóa đơn thiếu hoặc sai số liệu. Vui lòng tải tệp Excel (.xlsx/.csv) gốc hoặc xuất lại PDF trực tiếp từ bảng tính Excel.");
-
         if (parsedRows.Count == 0)
             throw new InvalidDataException("Không trích xuất được dòng số liệu điện nước nào từ tệp PDF. Vui lòng tải tệp Excel (.xlsx/.csv) gốc hoặc PDF xuất trực tiếp từ bảng tính Excel.");
 
+        if (skippedSuspiciousLines.Count > 0)
+        {
+            var sample = string.Join(", ", skippedSuspiciousLines.Take(5));
+            var suffix = skippedSuspiciousLines.Count > 5 ? $" (+{skippedSuspiciousLines.Count - 5} dòng khác)" : string.Empty;
+            result.ParserWarnings.Add($"Có {skippedSuspiciousLines.Count} dòng trong PDF không đủ 10–12 cột số liệu chuẩn đã được bỏ qua: {sample}{suffix}.");
+        }
+
+        AssignPdfBuildingCodes(parsedRows, buildingLabels);
         foreach (var parsedRow in parsedRows)
         {
-            var buildingCode = buildingLabels
-                .Where(label => label.PageIndex == parsedRow.PageIndex)
-                .OrderBy(label => Math.Abs(label.Y - parsedRow.Y))
-                .Select(label => label.BuildingCode)
-                .FirstOrDefault();
-            parsedRow.Row.RawBuildingCode = buildingCode ?? string.Empty;
             result.Rows.Add(parsedRow.Row);
         }
 
         return result;
     }
 
+    private static void AssignPdfBuildingCodes(
+        List<(ParsedUtilitySheetRow Row, int PageIndex, double Y)> parsedRows,
+        List<(int PageIndex, double Y, string BuildingCode)> buildingLabels)
+    {
+        // Precompute split boundaries per page so unequal-height merged building blocks
+        // (e.g. A7 with 27 rows followed by A8 with 13 rows) split at numeric room jumps
+        // instead of misassigning bottom rows of the larger block to the smaller block below.
+        var pageBoundaries = new Dictionary<int, (List<(double Y, string BuildingCode)> Labels, List<double> SplitYs)>();
+        foreach (var pageGroup in buildingLabels.GroupBy(l => l.PageIndex))
+        {
+            var labels = pageGroup
+                .OrderByDescending(l => l.Y)
+                .Select(l => (l.Y, l.BuildingCode))
+                .ToList();
+            var pageRows = parsedRows
+                .Where(r => r.PageIndex == pageGroup.Key)
+                .OrderByDescending(r => r.Y)
+                .ToList();
+
+            var splitYs = new List<double>();
+            for (var k = 0; k < labels.Count - 1; k++)
+            {
+                var upperY = labels[k].Y;
+                var lowerY = labels[k + 1].Y;
+                var midpointY = (upperY + lowerY) / 2.0;
+
+                // Inspect rows vertically between upper label center and lower label center
+                var betweenRows = pageRows
+                    .Where(r => r.Y <= upperY + 4.0 && r.Y >= lowerY - 4.0)
+                    .OrderByDescending(r => r.Y)
+                    .ToList();
+
+                double? jumpSplitY = null;
+                int? prevNum = null;
+                double prevY = 0;
+                foreach (var row in betweenRows)
+                {
+                    if (TryExtractPureRoomNumber(row.Row.RawRoomLabel, out var currentNum))
+                    {
+                        if (prevNum.HasValue && (currentNum - prevNum.Value > 5 || currentNum < prevNum.Value))
+                        {
+                            // Strong building boundary signal (e.g. A7 ends at 114, A8 starts at 150)
+                            jumpSplitY = (prevY + row.Y) / 2.0;
+                            break;
+                        }
+                        prevNum = currentNum;
+                        prevY = row.Y;
+                    }
+                }
+
+                splitYs.Add(jumpSplitY ?? midpointY);
+            }
+
+            pageBoundaries[pageGroup.Key] = (labels, splitYs);
+        }
+
+        string? lastKnownBuilding = null;
+        foreach (var parsedRow in parsedRows)
+        {
+            var isDormRoomCode = IsLikelyRoomIdentifier(parsedRow.Row.RawRoomLabel);
+            if (!isDormRoomCode)
+            {
+                // Named non-student/warden rooms (e.g. "Dung" at the end of the sheet) do not belong
+                // to the previous building unless a building label sits directly on the same row.
+                var sameRowLabel = buildingLabels
+                    .Where(l => l.PageIndex == parsedRow.PageIndex && Math.Abs(l.Y - parsedRow.Y) <= 6.0)
+                    .Select(l => l.BuildingCode)
+                    .FirstOrDefault();
+                parsedRow.Row.RawBuildingCode = sameRowLabel ?? string.Empty;
+                continue;
+            }
+
+            string? buildingCode = null;
+            if (pageBoundaries.TryGetValue(parsedRow.PageIndex, out var pageInfo) && pageInfo.Labels.Count > 0)
+            {
+                var bandIndex = 0;
+                while (bandIndex < pageInfo.SplitYs.Count && parsedRow.Y < pageInfo.SplitYs[bandIndex])
+                {
+                    bandIndex++;
+                }
+                buildingCode = pageInfo.Labels[bandIndex].BuildingCode;
+            }
+
+            if (!string.IsNullOrEmpty(buildingCode))
+                lastKnownBuilding = buildingCode;
+            else
+                buildingCode = lastKnownBuilding;
+
+            parsedRow.Row.RawBuildingCode = buildingCode ?? string.Empty;
+        }
+    }
+
+    private static bool TryExtractPureRoomNumber(string roomLabel, out int number)
+    {
+        number = 0;
+        var compact = NormalizeCompact(roomLabel);
+        if (string.IsNullOrEmpty(compact)) return false;
+        if (compact.StartsWith('p') && compact.Length > 1 && compact[1..].All(char.IsDigit))
+            return int.TryParse(compact[1..], NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        if (compact.All(char.IsDigit))
+            return int.TryParse(compact, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        return false;
+    }
+
+    private static bool? DetectPdfHasElectricPriceColumn(IReadOnlyList<PdfTextLine> pdfLines, string fullNormalized)
+    {
+        foreach (var pdfLine in pdfLines.Take(50))
+        {
+            var collapsed = CollapseWhitespace(pdfLine.Text);
+            if (!collapsed.Contains('=')) continue;
+
+            var match = FormulaRowElectricSpanRegex().Match(collapsed);
+            if (match.Success)
+            {
+                var between = match.Groups["between"].Value;
+                return Regex.IsMatch(between, @"\b4\b", RegexOptions.CultureInvariant);
+            }
+        }
+
+        if (ElectricRateHeaderRegex().IsMatch(fullNormalized))
+            return true;
+
+        return null;
+    }
+
+    private static bool TryParsePdfUtilityRowNumbers(
+        IReadOnlyList<string> numericTokens,
+        bool? pdfHasElectricPriceColumn,
+        out int electricOldIndex,
+        out int electricNewIndex,
+        out decimal electricConsumption,
+        out decimal? electricUnitPrice,
+        out decimal electricAmount,
+        out int waterOldIndex,
+        out int waterNewIndex,
+        out decimal waterConsumption,
+        out decimal waterSupplyAmount,
+        out decimal waterDrainageAmount,
+        out decimal waterAmount,
+        out decimal totalAmount)
+    {
+        electricOldIndex = 0;
+        electricNewIndex = 0;
+        electricConsumption = 0m;
+        electricUnitPrice = null;
+        electricAmount = 0m;
+        waterOldIndex = 0;
+        waterNewIndex = 0;
+        waterConsumption = 0m;
+        waterSupplyAmount = 0m;
+        waterDrainageAmount = 0m;
+        waterAmount = 0m;
+        totalAmount = 0m;
+
+        var count = numericTokens.Count;
+        if (count is < 10 or > 12)
+            return false;
+
+        var nums = new decimal[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (!TryParseNumber(numericTokens[i], false, out nums[i]))
+                return false;
+        }
+
+        if (count == 12)
+        {
+            // Standard 14-column KTX row:
+            // [0] eOld, [1] eNew, [2] eCons, [3] ePrice, [4] eAmt,
+            // [5] wOld, [6] wNew, [7] wCons, [8] wSup, [9] wDrain, [10] wAmt, [11] total
+            if (!TryConvertPdfMeterIndex(nums[0], out electricOldIndex)
+                || !TryConvertPdfMeterIndex(nums[1], out electricNewIndex)
+                || !TryConvertPdfMeterIndex(nums[5], out waterOldIndex)
+                || !TryConvertPdfMeterIndex(nums[6], out waterNewIndex))
+            {
+                return false;
+            }
+
+            electricConsumption = nums[2];
+            electricUnitPrice = nums[3];
+            electricAmount = nums[4];
+            waterConsumption = nums[7];
+            waterSupplyAmount = nums[8];
+            waterDrainageAmount = nums[9];
+            waterAmount = nums[10];
+            totalAmount = nums[11];
+            return true;
+        }
+
+        if (count == 10)
+        {
+            // 13-column KTX row (column 4 electric unit price omitted) with blank water total (e.g. negative water anomaly):
+            // [0] eOld, [1] eNew, [2] eCons, [3] eAmt,
+            // [4] wOld, [5] wNew, [6] wCons, [7] wSup, [8] wDrain, [9] total
+            if (!TryConvertPdfMeterIndex(nums[0], out electricOldIndex)
+                || !TryConvertPdfMeterIndex(nums[1], out electricNewIndex)
+                || !TryConvertPdfMeterIndex(nums[4], out waterOldIndex)
+                || !TryConvertPdfMeterIndex(nums[5], out waterNewIndex))
+            {
+                return false;
+            }
+
+            electricConsumption = nums[2];
+            electricUnitPrice = null;
+            electricAmount = nums[3];
+            waterConsumption = nums[6];
+            waterSupplyAmount = nums[7];
+            waterDrainageAmount = nums[8];
+            waterAmount = Math.Max(0m, waterSupplyAmount + waterDrainageAmount);
+            totalAmount = nums[9];
+            return true;
+        }
+
+        // count == 11: disambiguate between:
+        // - Layout 13-col full row (no ePrice, includes wAmt):
+        //   [0] eOld, [1] eNew, [2] eCons, [3] eAmt, [4] wOld, [5] wNew, [6] wCons, [7] wSup, [8] wDrain, [9] wAmt, [10] total
+        // - Layout 14-col blank-wAmt row (has ePrice, omits wAmt):
+        //   [0] eOld, [1] eNew, [2] eCons, [3] ePrice, [4] eAmt, [5] wOld, [6] wNew, [7] wCons, [8] wSup, [9] wDrain, [10] total
+        int eOld13 = 0, eNew13 = 0, wOld13 = 0, wNew13 = 0;
+        var valid13 = TryConvertPdfMeterIndex(nums[0], out eOld13)
+            && TryConvertPdfMeterIndex(nums[1], out eNew13)
+            && TryConvertPdfMeterIndex(nums[4], out wOld13)
+            && TryConvertPdfMeterIndex(nums[5], out wNew13);
+
+        int eOld14 = 0, eNew14 = 0, wOld14 = 0, wNew14 = 0;
+        var valid14 = TryConvertPdfMeterIndex(nums[0], out eOld14)
+            && TryConvertPdfMeterIndex(nums[1], out eNew14)
+            && TryConvertPdfMeterIndex(nums[5], out wOld14)
+            && TryConvertPdfMeterIndex(nums[6], out wNew14);
+
+        if (!valid13 && !valid14)
+            return false;
+
+        var score13 = valid13 ? ScorePdf11As13ColumnLayout(nums, pdfHasElectricPriceColumn) : int.MinValue;
+        var score14 = valid14 ? ScorePdf11As14ColumnBlankWaterLayout(nums, pdfHasElectricPriceColumn) : int.MinValue;
+
+        var use13Col = score13 > score14 || (score13 == score14 && pdfHasElectricPriceColumn == false);
+        if (use13Col && valid13)
+        {
+            electricOldIndex = eOld13;
+            electricNewIndex = eNew13;
+            electricConsumption = nums[2];
+            electricUnitPrice = null;
+            electricAmount = nums[3];
+            waterOldIndex = wOld13;
+            waterNewIndex = wNew13;
+            waterConsumption = nums[6];
+            waterSupplyAmount = nums[7];
+            waterDrainageAmount = nums[8];
+            waterAmount = nums[9];
+            totalAmount = nums[10];
+            return true;
+        }
+
+        if (!valid14)
+            return false;
+
+        electricOldIndex = eOld14;
+        electricNewIndex = eNew14;
+        electricConsumption = nums[2];
+        electricUnitPrice = nums[3];
+        electricAmount = nums[4];
+        waterOldIndex = wOld14;
+        waterNewIndex = wNew14;
+        waterConsumption = nums[7];
+        waterSupplyAmount = nums[8];
+        waterDrainageAmount = nums[9];
+        waterAmount = Math.Max(0m, waterSupplyAmount + waterDrainageAmount);
+        totalAmount = nums[10];
+        return true;
+    }
+
+    private static int ScorePdf11As13ColumnLayout(decimal[] nums, bool? pdfHasElectricPriceColumn)
+    {
+        var score = 0;
+        var eCons = nums[2];
+        var eAmt = nums[3];
+        var wOld = nums[4];
+        var wNew = nums[5];
+        var wCons = nums[6];
+        var wSup = nums[7];
+        var wDrain = nums[8];
+        var wAmt = nums[9];
+        var total = nums[10];
+
+        if (pdfHasElectricPriceColumn == false) score += 3;
+        if (wNew - wOld == wCons) score += 4;
+        if (Math.Abs((wSup + wDrain) - wAmt) <= 50m) score += 4;
+        if (Math.Abs((eAmt + Math.Max(0m, wAmt)) - total) <= 50m) score += 4;
+
+        if (eCons > 0m)
+        {
+            var impliedERate = eAmt / eCons;
+            if (impliedERate is >= 500m and <= 15000m) score += 3;
+        }
+        else if (eCons == 0m && eAmt == 0m)
+        {
+            score += 2;
+        }
+
+        if (wCons != 0m)
+        {
+            var impliedWRate = Math.Abs(wSup / wCons);
+            if (impliedWRate is >= 2000m and <= 50000m) score += 2;
+        }
+
+        return score;
+    }
+
+    private static int ScorePdf11As14ColumnBlankWaterLayout(decimal[] nums, bool? pdfHasElectricPriceColumn)
+    {
+        var score = 0;
+        var eCons = nums[2];
+        var ePrice = nums[3];
+        var eAmt = nums[4];
+        var wOld = nums[5];
+        var wNew = nums[6];
+        var wCons = nums[7];
+        var wSup = nums[8];
+        var wDrain = nums[9];
+        var total = nums[10];
+
+        if (pdfHasElectricPriceColumn == true) score += 3;
+        if (ePrice is >= 500m and <= 15000m) score += 3;
+        if (ePrice > 0m && Math.Abs(eCons * ePrice - eAmt) <= 50m) score += 5;
+        if (wNew - wOld == wCons) score += 4;
+        if (Math.Abs((eAmt + Math.Max(0m, wSup + wDrain)) - total) <= 50m) score += 4;
+
+        if (wCons != 0m)
+        {
+            var impliedWRate = Math.Abs(wSup / wCons);
+            if (impliedWRate is >= 2000m and <= 50000m) score += 2;
+        }
+
+        return score;
+    }
+
+    private static bool IsPdfNonDataLine(string line)
+    {
+        if (line.Contains('='))
+            return true;
+
+        var normalized = RemoveDiacritics(line).ToLowerInvariant();
+        if (normalized.Contains("bang tong hop", StringComparison.Ordinal)
+            || normalized.Contains("tien dien nuoc", StringComparison.Ordinal)
+            || normalized.Contains("chi so dau", StringComparison.Ordinal)
+            || normalized.Contains("chi so cuoi", StringComparison.Ordinal)
+            || normalized.Contains("so tieu thu", StringComparison.Ordinal)
+            || normalized.Contains("tong tien dien", StringComparison.Ordinal)
+            || normalized.Contains("tong tien nuoc", StringComparison.Ordinal)
+            || normalized.Contains("tong phai thu", StringComparison.Ordinal)
+            || normalized.Contains("dv thoat nuoc", StringComparison.Ordinal)
+            || normalized.Contains("thoat nuoc", StringComparison.Ordinal)
+            || normalized.Contains("vat ", StringComparison.Ordinal)
+            || normalized.Contains("vat%", StringComparison.Ordinal)
+            || normalized.Contains("tong cong", StringComparison.Ordinal)
+            || normalized.Contains("cong nha", StringComparison.Ordinal)
+            || normalized.Contains("cong day", StringComparison.Ordinal)
+            || normalized.Contains("cong toa", StringComparison.Ordinal)
+            || normalized.Contains("cong khu", StringComparison.Ordinal)
+            || normalized.Contains("truong dai hoc", StringComparison.Ordinal)
+            || normalized.Contains("dai hoc thai nguyen", StringComparison.Ordinal)
+            || normalized.Contains("cong hoa xa hoi", StringComparison.Ordinal)
+            || normalized.Contains("doc lap", StringComparison.Ordinal)
+            || normalized.Contains("ban quan ly", StringComparison.Ordinal)
+            || normalized.Contains("nguoi lap", StringComparison.Ordinal)
+            || normalized.Contains("ke toan", StringComparison.Ordinal)
+            || normalized.Contains("bang chu", StringComparison.Ordinal))
+            return true;
+
+        return false;
+    }
+
+    private static bool IsRealNumericToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        if (!token.Any(char.IsDigit)) return false;
+        if (token.Contains('/') || token.Contains('%') || token.Contains('=')) return false;
+        return TryParseNumber(token, false, out _);
+    }
+
+    private static bool IsLikelyRoomIdentifier(string roomLabel)
+    {
+        var compact = NormalizeCompact(roomLabel);
+        if (string.IsNullOrEmpty(compact) || compact.Length > 12) return false;
+        if (compact.StartsWith("th", StringComparison.Ordinal)) return true;
+        if (compact.StartsWith('p') && compact.Length > 1 && compact[1..].All(char.IsDigit)) return true;
+        if (compact.All(char.IsDigit) && int.TryParse(compact, NumberStyles.None, CultureInfo.InvariantCulture, out var num) && num is >= 1 and <= 999)
+            return true;
+        return false;
+    }
+
     private static bool IsPdfUtilityRowCandidate(string roomLabel, IReadOnlyCollection<string> valueTokens)
     {
         var room = NormalizeCompact(roomLabel);
+        if (string.IsNullOrEmpty(room))
+            return false;
+
         if (Regex.IsMatch($"{roomLabel} {string.Join(' ', valueTokens)}", @"^\s*\d+\s*/\s*\d+\s*$", RegexOptions.CultureInvariant))
             return false;
 
         if (room is "p" or "phong" or "tong" or "tongcong" or "cong" or "thang"
             or "page" or "pageno" or "trang" or "trangso" or "sotrang"
             or "chi" or "chisodau" or "chisocuoi" or "tieuthu" or "sotieuthu"
-            or "dien" or "nuoc" or "gia" or "dongia" or "vat" or "tien" or "tongtien"
-            or "d" or "day" or "toa" or "toanha" or "ky" or "nam" or "ngay" or "so"
-            or "stt" or "total" or "totalamount" or "subtotal")
+            or "dien" or "nuoc" or "gia" or "don" or "dongia" or "vat" or "tien" or "tongtien"
+            or "d" or "day" or "toa" or "toanha" or "nha" or "ky" or "nam" or "ngay" or "so"
+            or "stt" or "total" or "totalamount" or "subtotal" or "dv" or "bang" or "truong" or "ban" or "khu")
             return false;
 
-        // A room-like token with no numeric values is page decoration (for example, a lone
-        // numeric page footer), not a partially extracted billing row.
-        var numericValueCount = valueTokens.Count(token => TryParseNumber(token, false, out _));
-        if (numericValueCount == 0)
+        // Ignore prose/heading/footer lines that have many non-numeric text words.
+        var nonNumericWordCount = valueTokens.Count(token => !TryParseNumber(token, false, out _) && token.Any(char.IsLetter));
+        if (nonNumericWordCount >= 3)
+            return false;
+
+        // Require multiple real digit-bearing numeric values (lone hyphens like "A - B" do not count).
+        var realNumericCount = valueTokens.Count(IsRealNumericToken);
+        if (realNumericCount < 4)
             return false;
 
         if (valueTokens.Any(token => NormalizeCompact(token) is "page" or "pageno" or "trang" or "of"))
             return false;
 
-        // Any non-decoration label followed by numeric values may be an unfamiliar room row.
-        // Let the row parser reject it if it does not contain a complete meter sequence.
         return true;
     }
 
@@ -652,17 +1095,76 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
     private static List<string> TokenizePdfUtilityLine(string line)
     {
         var raw = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
-        if (raw.Count >= 2)
+        if (raw.Count == 0) return raw;
+
+        // Split combined building-room tokens like "A1-P1" or "A1-101"
+        var bldRoomSplit = Regex.Match(raw[0], @"^(A(?:[1-9]|1[0-9]|20))[-_](.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (bldRoomSplit.Success)
         {
-            // Merge "TH bé", "TH to" at index 0 or index 1 (after building code)
-            var mergeIdx = BuildingCodeRegex().IsMatch(raw[0]) ? 1 : 0;
-            if (raw.Count > mergeIdx + 1
-                && raw[mergeIdx].Equals("TH", StringComparison.OrdinalIgnoreCase)
-                && !char.IsDigit(raw[mergeIdx + 1][0])
-                && raw[mergeIdx + 1].Length <= 4)
+            raw[0] = bldRoomSplit.Groups[1].Value.ToUpperInvariant();
+            raw.Insert(1, bldRoomSplit.Groups[2].Value);
+        }
+
+        var mergeIdx = 0;
+        if (raw.Count >= 3 && int.TryParse(raw[0], NumberStyles.None, CultureInfo.InvariantCulture, out _) && BuildingCodeRegex().IsMatch(raw[1]))
+            mergeIdx = 2;
+        else if (raw.Count >= 2 && BuildingCodeRegex().IsMatch(raw[0]))
+            mergeIdx = 1;
+
+        if (raw.Count > mergeIdx + 1)
+        {
+            var tok = raw[mergeIdx];
+            var next = raw[mergeIdx + 1];
+
+            // Merge "P 1" or "P. 101" -> "P1" / "P101"
+            if ((tok.Equals("P", StringComparison.OrdinalIgnoreCase) || tok.Equals("P.", StringComparison.OrdinalIgnoreCase))
+                && next.All(char.IsDigit))
             {
-                raw[mergeIdx] = $"{raw[mergeIdx]} {raw[mergeIdx + 1]}";
+                raw[mergeIdx] = $"P{next}";
                 raw.RemoveAt(mergeIdx + 1);
+                return raw;
+            }
+
+            // Merge basement rooms: "TH bé", "TH to", "TH 1 A4", "TH A5", "TH1 A4", "TH2 A4"
+            if (tok.Equals("TH", StringComparison.OrdinalIgnoreCase))
+            {
+                var nextNorm = NormalizeCompact(next);
+                if (nextNorm is "be" or "nho" or "to")
+                {
+                    raw[mergeIdx] = $"{tok} {next}";
+                    raw.RemoveAt(mergeIdx + 1);
+                    if (raw.Count > mergeIdx + 1 && BuildingCodeRegex().IsMatch(raw[mergeIdx + 1]))
+                        raw.RemoveAt(mergeIdx + 1);
+                    return raw;
+                }
+
+                if (BuildingCodeRegex().IsMatch(next))
+                {
+                    raw[mergeIdx] = $"TH{next.ToUpperInvariant()}";
+                    raw.RemoveAt(mergeIdx + 1);
+                    return raw;
+                }
+
+                // Merge "TH 1" or "TH 2" only if at least 10 numeric tokens still remain after merging.
+                if (nextNorm is "1" or "2" && raw.Skip(mergeIdx + 2).Count(token => TryParseNumber(token, false, out _)) >= 10)
+                {
+                    var merged = $"TH{nextNorm}";
+                    raw.RemoveAt(mergeIdx + 1);
+                    if (raw.Count > mergeIdx + 1 && BuildingCodeRegex().IsMatch(raw[mergeIdx + 1]))
+                    {
+                        merged += raw[mergeIdx + 1].ToUpperInvariant();
+                        raw.RemoveAt(mergeIdx + 1);
+                    }
+                    raw[mergeIdx] = merged;
+                    return raw;
+                }
+            }
+            else if (Regex.IsMatch(tok, @"^TH[12]$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                && BuildingCodeRegex().IsMatch(next))
+            {
+                raw[mergeIdx] = $"{tok.ToUpperInvariant()}{next.ToUpperInvariant()}";
+                raw.RemoveAt(mergeIdx + 1);
+                return raw;
             }
         }
         return raw;
@@ -675,7 +1177,24 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         public byte[]? StreamBytes { get; init; }
     }
 
+    private sealed record PdfTextItem(double X, double Y, double FontSize, string Text);
     private sealed record PdfTextLine(int PageIndex, double Y, string Text);
+    private sealed record PdfFontCMap(Dictionary<int, string> Map, int ByteWidth);
+
+    private readonly record struct PdfMatrix(double A, double B, double C, double D, double E, double F)
+    {
+        public static PdfMatrix Identity => new(1d, 0d, 0d, 1d, 0d, 0d);
+
+        public static PdfMatrix Translate(double tx, double ty) => new(1d, 0d, 0d, 1d, tx, ty);
+
+        public static PdfMatrix Multiply(PdfMatrix m1, PdfMatrix m2) => new(
+            m1.A * m2.A + m1.B * m2.C,
+            m1.A * m2.B + m1.B * m2.D,
+            m1.C * m2.A + m1.D * m2.C,
+            m1.C * m2.B + m1.D * m2.D,
+            m1.E * m2.A + m1.F * m2.C + m2.E,
+            m1.E * m2.B + m1.F * m2.D + m2.F);
+    }
 
     private static List<PdfTextLine> ExtractPdfLines(byte[] pdfBytes)
     {
@@ -686,8 +1205,9 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         ExpandPdfObjectStreams(objects);
 
         // 2. Build per-font-object ToUnicode CMap dictionary (avoids glyph ID collisions between bold/regular fonts!)
-        var fontObjCMaps = new Dictionary<int, Dictionary<int, string>>();
-        var fallbackCMap = new Dictionary<int, string>();
+        var fontObjCMaps = new Dictionary<int, PdfFontCMap>();
+        var fallbackMap = new Dictionary<int, string>();
+        var fallbackByteWidth = 2;
 
         foreach (var obj in objects.Values)
         {
@@ -697,16 +1217,17 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                 if (streamText.Contains("beginbfchar", StringComparison.Ordinal) || streamText.Contains("beginbfrange", StringComparison.Ordinal))
                 {
                     var cmap = new Dictionary<int, string>();
-                    ParseToUnicodeCMap(streamText, cmap);
-                    fontObjCMaps[obj.Number] = cmap;
+                    var byteWidth = ParseToUnicodeCMap(streamText, cmap);
+                    fontObjCMaps[obj.Number] = new PdfFontCMap(cmap, byteWidth);
                     foreach (var kv in cmap)
-                        fallbackCMap.TryAdd(kv.Key, kv.Value);
+                        fallbackMap.TryAdd(kv.Key, kv.Value);
                 }
             }
         }
+        var fallbackCMap = new PdfFontCMap(fallbackMap, fallbackByteWidth);
 
         // Resolve font objects -> their ToUnicode stream object
-        var resolvedFontCMaps = new Dictionary<int, Dictionary<int, string>>();
+        var resolvedFontCMaps = new Dictionary<int, PdfFontCMap>();
         foreach (var obj in objects.Values)
         {
             var toUnicodeMatch = Regex.Match(obj.HeaderText, @"/ToUnicode\s+(\d+)\s+\d+\s+R");
@@ -730,11 +1251,8 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             }
         }
 
-        // 3. Extract text page-by-page using each page's /Resources /Font map and /Contents streams
-        var pageObjects = objects.Values
-            .Where(o => Regex.IsMatch(o.HeaderText, @"/Type\s*/Page\b(?!s)"))
-            .OrderBy(o => o.Number)
-            .ToList();
+        // 3. Extract text page-by-page in true /Pages /Kids document order
+        var pageObjects = ResolveOrderedPageObjects(objects);
 
         var allLines = new List<PdfTextLine>();
         if (pageObjects.Count > 0)
@@ -743,12 +1261,22 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             foreach (var page in pageObjects)
             {
                 var currentPageIndex = pageIndex++;
-                var pageFontMap = ResolvePageFontCMaps(page, objects, resolvedFontCMaps);
+                var resourcesText = ResolveEffectiveResourcesText(page, objects);
+                var pageFontMap = ResolveFontCMapsFromResources(resourcesText, objects, resolvedFontCMaps);
+                var pageXObjects = ResolveXObjectMapFromResources(resourcesText, objects);
                 var contentStreams = ResolvePageContentStreams(page, objects);
                 if (contentStreams.Count == 0) continue;
 
                 var combinedStream = string.Join("\n", contentStreams);
-                var items = ParsePdfContentStreamTextItems(combinedStream, pageFontMap, fallbackCMap);
+                var items = ParsePdfContentStreamTextItems(
+                    combinedStream,
+                    pageFontMap,
+                    fallbackCMap,
+                    pageXObjects,
+                    objects,
+                    resolvedFontCMaps,
+                    PdfMatrix.Identity,
+                    depth: 0);
                 AppendClusteredLines(items, allLines, currentPageIndex);
             }
         }
@@ -756,7 +1284,8 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         // 4. Fallback for minimal synthetic PDFs without /Type /Page wrappers
         if (allLines.Count == 0)
         {
-            var fallbackFontMap = new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
+            var fallbackFontMap = new Dictionary<string, PdfFontCMap>(StringComparer.Ordinal);
+            var emptyXObjects = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var obj in objects.Values)
             {
                 if (obj.StreamBytes is null) continue;
@@ -765,7 +1294,15 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                     continue;
                 if (text.Contains("BT", StringComparison.Ordinal) && (text.Contains("Tj", StringComparison.Ordinal) || text.Contains("TJ", StringComparison.Ordinal)))
                 {
-                    var items = ParsePdfContentStreamTextItems(text, fallbackFontMap, fallbackCMap);
+                    var items = ParsePdfContentStreamTextItems(
+                        text,
+                        fallbackFontMap,
+                        fallbackCMap,
+                        emptyXObjects,
+                        objects,
+                        resolvedFontCMaps,
+                        PdfMatrix.Identity,
+                        depth: 0);
                     AppendClusteredLines(items, allLines, pageIndex: 0);
                 }
             }
@@ -774,22 +1311,65 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         return allLines;
     }
 
+    private static List<PdfIndirectObject> ResolveOrderedPageObjects(Dictionary<int, PdfIndirectObject> objects)
+    {
+        var ordered = new List<PdfIndirectObject>();
+        var visited = new HashSet<int>();
+
+        // Find root /Pages object(s) (no /Parent)
+        var rootPages = objects.Values
+            .Where(o => Regex.IsMatch(o.HeaderText, @"/Type\s*/Pages\b") && !Regex.IsMatch(o.HeaderText, @"/Parent\s+\d+\s+\d+\s+R"))
+            .OrderBy(o => o.Number)
+            .ToList();
+
+        void Traverse(PdfIndirectObject node)
+        {
+            if (!visited.Add(node.Number)) return;
+            if (Regex.IsMatch(node.HeaderText, @"/Type\s*/Page\b(?!s)"))
+            {
+                ordered.Add(node);
+                return;
+            }
+            var kidsMatch = Regex.Match(node.HeaderText, @"/Kids\s*\[([\s\S]*?)\]");
+            if (!kidsMatch.Success) return;
+            foreach (Match m in Regex.Matches(kidsMatch.Groups[1].Value, @"(\d+)\s+\d+\s+R"))
+            {
+                if (int.TryParse(m.Groups[1].Value, out var kidNum) && objects.TryGetValue(kidNum, out var kid))
+                    Traverse(kid);
+            }
+        }
+
+        foreach (var root in rootPages)
+            Traverse(root);
+
+        // Append any /Type /Page objects not reachable from /Pages tree (e.g. minimal PDFs)
+        foreach (var page in objects.Values
+            .Where(o => Regex.IsMatch(o.HeaderText, @"/Type\s*/Page\b(?!s)") && !visited.Contains(o.Number))
+            .OrderBy(o => o.Number))
+        {
+            ordered.Add(page);
+        }
+
+        return ordered;
+    }
+
     private static Dictionary<int, PdfIndirectObject> ParsePdfIndirectObjects(byte[] pdfBytes, string latin1)
     {
         var objects = new Dictionary<int, PdfIndirectObject>();
         var objHeaderRegex = new Regex(@"(?:^|[\r\n\s])(\d+)\s+\d+\s+obj\b");
-        var matches = objHeaderRegex.Matches(latin1);
+        var pos = 0;
 
-        for (var i = 0; i < matches.Count; i++)
+        while (pos < latin1.Length)
         {
-            var match = matches[i];
+            var match = objHeaderRegex.Match(latin1, pos);
+            if (!match.Success) break;
+
             var objNum = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             var bodyStart = match.Index + match.Length;
-            var nextLimit = i + 1 < matches.Count ? matches[i + 1].Index : latin1.Length;
-            var endObjPos = latin1.IndexOf("endobj", bodyStart, Math.Max(0, nextLimit - bodyStart), StringComparison.Ordinal);
-            if (endObjPos < 0) continue;
+            var endObjPos = latin1.IndexOf("endobj", bodyStart, StringComparison.Ordinal);
+            if (endObjPos < 0) break;
 
-            var streamPos = latin1.IndexOf("stream", bodyStart, endObjPos - bodyStart, StringComparison.Ordinal);
+            var streamPos = FindStreamKeyword(latin1, bodyStart, endObjPos);
             if (streamPos >= 0)
             {
                 var headerText = latin1.Substring(bodyStart, streamPos - bodyStart);
@@ -797,7 +1377,30 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                 if (dataStart < pdfBytes.Length && pdfBytes[dataStart] == '\r') dataStart++;
                 if (dataStart < pdfBytes.Length && pdfBytes[dataStart] == '\n') dataStart++;
 
-                var endStreamPos = latin1.LastIndexOf("endstream", endObjPos, endObjPos - dataStart, StringComparison.Ordinal);
+                var endStreamPos = -1;
+                var lenMatch = Regex.Match(headerText, @"/Length\s+(\d+)(?!\s+\d+\s+R)");
+                if (lenMatch.Success
+                    && int.TryParse(lenMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var declaredLen)
+                    && declaredLen >= 0
+                    && dataStart + declaredLen < latin1.Length)
+                {
+                    var probeStart = dataStart + declaredLen;
+                    var probeWindow = Math.Min(32, latin1.Length - probeStart);
+                    var probePos = latin1.IndexOf("endstream", probeStart, probeWindow, StringComparison.Ordinal);
+                    if (probePos >= 0)
+                        endStreamPos = probePos;
+                }
+
+                if (endStreamPos < 0)
+                    endStreamPos = latin1.IndexOf("endstream", dataStart, StringComparison.Ordinal);
+
+                if (endStreamPos < 0)
+                {
+                    pos = bodyStart;
+                    continue;
+                }
+
+                var realEndObjPos = latin1.IndexOf("endobj", endStreamPos + 9, StringComparison.Ordinal);
                 byte[]? streamData = null;
                 if (endStreamPos > dataStart)
                 {
@@ -827,6 +1430,7 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                     HeaderText = headerText,
                     StreamBytes = streamData
                 };
+                pos = realEndObjPos >= 0 ? realEndObjPos + 6 : endStreamPos + 9;
             }
             else
             {
@@ -835,10 +1439,27 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                     Number = objNum,
                     HeaderText = latin1.Substring(bodyStart, endObjPos - bodyStart)
                 };
+                pos = endObjPos + 6;
             }
         }
 
         return objects;
+    }
+
+    private static int FindStreamKeyword(string latin1, int start, int limit)
+    {
+        var searchPos = start;
+        while (searchPos < limit)
+        {
+            var idx = latin1.IndexOf("stream", searchPos, limit - searchPos, StringComparison.Ordinal);
+            if (idx < 0) return -1;
+            var prevOk = idx == start || char.IsWhiteSpace(latin1[idx - 1]) || latin1[idx - 1] == '>';
+            var afterIdx = idx + 6;
+            var nextOk = afterIdx < latin1.Length && (latin1[afterIdx] == '\r' || latin1[afterIdx] == '\n');
+            if (prevOk && nextOk) return idx;
+            searchPos = idx + 6;
+        }
+        return -1;
     }
 
     private static void ExpandPdfObjectStreams(Dictionary<int, PdfIndirectObject> objects)
@@ -879,34 +1500,37 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         }
     }
 
-    private static Dictionary<string, Dictionary<int, string>> ResolvePageFontCMaps(
-        PdfIndirectObject page,
-        Dictionary<int, PdfIndirectObject> objects,
-        Dictionary<int, Dictionary<int, string>> resolvedFontCMaps)
+    private static string ResolveEffectiveResourcesText(PdfIndirectObject obj, Dictionary<int, PdfIndirectObject> objects)
     {
-        var map = new Dictionary<string, Dictionary<int, string>>(StringComparer.Ordinal);
-        var resourcesText = page.HeaderText;
-
-        var resRef = Regex.Match(page.HeaderText, @"/Resources\s+(\d+)\s+\d+\s+R");
-        if (resRef.Success && int.TryParse(resRef.Groups[1].Value, out var resObjNum) && objects.TryGetValue(resObjNum, out var resObj))
+        var current = obj;
+        var visited = new HashSet<int>();
+        while (current is not null && visited.Add(current.Number))
         {
-            resourcesText = resObj.HeaderText;
-        }
+            var resRef = Regex.Match(current.HeaderText, @"/Resources\s+(\d+)\s+\d+\s+R");
+            if (resRef.Success && int.TryParse(resRef.Groups[1].Value, out var resObjNum) && objects.TryGetValue(resObjNum, out var resObj))
+                return resObj.HeaderText;
 
-        var fontDictText = resourcesText;
-        var fontRef = Regex.Match(resourcesText, @"/Font\s+(\d+)\s+\d+\s+R");
-        if (fontRef.Success && int.TryParse(fontRef.Groups[1].Value, out var fontDictObjNum) && objects.TryGetValue(fontDictObjNum, out var fontDictObj))
-        {
-            fontDictText = fontDictObj.HeaderText;
-        }
-        else
-        {
-            var inlineFont = Regex.Match(resourcesText, @"/Font\s*<<([\s\S]*?)>>");
-            if (inlineFont.Success)
-                fontDictText = inlineFont.Groups[1].Value;
-        }
+            if (current.HeaderText.Contains("/Resources", StringComparison.Ordinal))
+                return current.HeaderText;
 
-        foreach (Match m in Regex.Matches(fontDictText, @"/([A-Za-z0-9_\-\+]+)\s+(\d+)\s+\d+\s+R"))
+            var parentRef = Regex.Match(current.HeaderText, @"/Parent\s+(\d+)\s+\d+\s+R");
+            if (parentRef.Success && int.TryParse(parentRef.Groups[1].Value, out var parentObjNum) && objects.TryGetValue(parentObjNum, out var parentObj))
+                current = parentObj;
+            else
+                break;
+        }
+        return obj.HeaderText;
+    }
+
+    private static Dictionary<string, PdfFontCMap> ResolveFontCMapsFromResources(
+        string resourcesText,
+        Dictionary<int, PdfIndirectObject> objects,
+        Dictionary<int, PdfFontCMap> resolvedFontCMaps)
+    {
+        var map = new Dictionary<string, PdfFontCMap>(StringComparer.Ordinal);
+        var fontDictText = ExtractSubDictionaryText(resourcesText, "/Font", objects) ?? resourcesText;
+
+        foreach (Match m in Regex.Matches(fontDictText, @"/([A-Za-z0-9_\-\+\.]+)\s+(\d+)\s+\d+\s+R"))
         {
             var alias = m.Groups[1].Value;
             if (int.TryParse(m.Groups[2].Value, out var fObjNum) && resolvedFontCMaps.TryGetValue(fObjNum, out var cmap))
@@ -916,6 +1540,46 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         }
 
         return map;
+    }
+
+    private static Dictionary<string, int> ResolveXObjectMapFromResources(
+        string resourcesText,
+        Dictionary<int, PdfIndirectObject> objects)
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        var xObjText = ExtractSubDictionaryText(resourcesText, "/XObject", objects);
+        if (string.IsNullOrEmpty(xObjText)) return map;
+
+        foreach (Match m in Regex.Matches(xObjText, @"/([A-Za-z0-9_\-\+\.]+)\s+(\d+)\s+\d+\s+R"))
+        {
+            if (int.TryParse(m.Groups[2].Value, out var objNum))
+                map[m.Groups[1].Value] = objNum;
+        }
+        return map;
+    }
+
+    private static string? ExtractSubDictionaryText(string dictText, string keyName, Dictionary<int, PdfIndirectObject> objects)
+    {
+        var refMatch = Regex.Match(dictText, $@"{Regex.Escape(keyName)}\s+(\d+)\s+\d+\s+R");
+        if (refMatch.Success && int.TryParse(refMatch.Groups[1].Value, out var refNum) && objects.TryGetValue(refNum, out var refObj))
+            return refObj.HeaderText;
+
+        var inlineMatch = Regex.Match(dictText, $@"{Regex.Escape(keyName)}\s*<<");
+        if (!inlineMatch.Success) return null;
+
+        var start = inlineMatch.Index + inlineMatch.Length;
+        var depth = 1;
+        for (var i = start; i + 1 < dictText.Length; i++)
+        {
+            if (dictText[i] == '<' && dictText[i + 1] == '<') { depth++; i++; }
+            else if (dictText[i] == '>' && dictText[i + 1] == '>')
+            {
+                depth--;
+                if (depth == 0) return dictText.Substring(start, i - start);
+                i++;
+            }
+        }
+        return null;
     }
 
     private static List<string> ResolvePageContentStreams(PdfIndirectObject page, Dictionary<int, PdfIndirectObject> objects)
@@ -941,24 +1605,25 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         return streams;
     }
 
-    private static void AppendClusteredLines(List<(double X, double Y, string Text)> items, List<PdfTextLine> targetLines, int pageIndex)
+    private static void AppendClusteredLines(List<PdfTextItem> items, List<PdfTextLine> targetLines, int pageIndex)
     {
         if (items.Count == 0) return;
 
-        var lineTolerance = EstimateLineGroupingTolerance(items);
+        var typicalFontSize = EstimateTypicalFontSize(items);
+        var lineTolerance = EstimateLineGroupingTolerance(items, typicalFontSize);
         var sorted = items.OrderByDescending(i => i.Y).ThenBy(i => i.X).ToList();
-        var lineBuckets = new List<(double Y, List<(double X, string Text)> Parts)>();
+        var lineBuckets = new List<(double Y, List<PdfTextItem> Parts)>();
 
         foreach (var item in sorted)
         {
             var bucket = lineBuckets.FirstOrDefault(b => Math.Abs(b.Y - item.Y) <= lineTolerance);
             if (bucket.Parts is null)
             {
-                lineBuckets.Add((item.Y, [(item.X, item.Text)]));
+                lineBuckets.Add((item.Y, [item]));
             }
             else
             {
-                bucket.Parts.Add((item.X, item.Text));
+                bucket.Parts.Add(item);
             }
         }
 
@@ -966,16 +1631,20 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         {
             var orderedParts = bucket.Parts.OrderBy(p => p.X).ToList();
             var sb = new StringBuilder();
-            double? previousStartX = null;
-            foreach (var (x, t) in orderedParts)
+            double? previousEndX = null;
+            double previousFontSize = typicalFontSize;
+            foreach (var part in orderedParts)
             {
-                // Each Tj/TJ item has its own positioned start. Use those positions to separate
-                // cells; character-count width estimates fail for scaled PDF text matrices.
-                if (previousStartX.HasValue && x - previousStartX.Value > 0.05
-                    && sb.Length > 0 && !char.IsWhiteSpace(sb[^1]))
-                    sb.Append(' ');
-                sb.Append(t);
-                previousStartX = x;
+                if (previousEndX.HasValue && sb.Length > 0 && !char.IsWhiteSpace(sb[^1]))
+                {
+                    var minFont = Math.Min(previousFontSize, part.FontSize);
+                    var spaceThreshold = Math.Max(0.05d, minFont * 0.20d);
+                    if (part.X - previousEndX.Value > spaceThreshold)
+                        sb.Append(' ');
+                }
+                sb.Append(part.Text);
+                previousEndX = part.X + EstimateRenderedTextWidth(part.Text, part.FontSize);
+                previousFontSize = part.FontSize;
             }
             var lineStr = CollapseWhitespace(sb.ToString());
             if (!string.IsNullOrWhiteSpace(lineStr))
@@ -983,24 +1652,63 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         }
     }
 
-    private static double EstimateLineGroupingTolerance(List<(double X, double Y, string Text)> items)
+    private static double EstimateTypicalFontSize(List<PdfTextItem> items)
+    {
+        var sizes = items.Select(i => i.FontSize).Where(s => s > 0.05d).OrderBy(s => s).ToArray();
+        if (sizes.Length == 0) return 10d;
+        return sizes[sizes.Length / 2];
+    }
+
+    private static double EstimateRenderedTextWidth(string text, double fontSize)
+    {
+        if (string.IsNullOrEmpty(text) || fontSize <= 0d) return 0d;
+        var units = 0d;
+        foreach (var ch in text)
+        {
+            units += ch switch
+            {
+                ' ' => 0.25d,
+                '.' or ',' or ':' or ';' or '!' or '|' or '\'' or '`' or 'i' or 'l' or 'I' => 0.24d,
+                '-' or '–' or '(' or ')' or '/' or 't' or 'f' or 'r' or 'j' => 0.34d,
+                >= '0' and <= '9' => 0.48d,
+                >= 'A' and <= 'Z' => 0.58d,
+                _ => 0.46d
+            };
+        }
+        return units * fontSize;
+    }
+
+    private static double EstimateLineGroupingTolerance(List<PdfTextItem> items, double typicalFontSize)
     {
         var baselines = items.Select(item => item.Y).Distinct().OrderBy(y => y).ToArray();
         if (baselines.Length < 2)
-            return 0.1;
+            return Math.Clamp(typicalFontSize * 0.30d, 0.05d, 3.5d);
 
-        var gaps = new double[baselines.Length - 1];
-        for (var i = 0; i < gaps.Length; i++)
-            gaps[i] = baselines[i + 1] - baselines[i];
-        Array.Sort(gaps);
+        // Ignore sub-line micro-jitter (e.g. bold vs regular font baseline offsets on the same table row).
+        var microJitterFloor = typicalFontSize >= 2d
+            ? Math.Max(1.0d, typicalFontSize * 0.35d)
+            : Math.Max(0.05d, typicalFontSize * 0.35d);
 
-        var middle = gaps.Length / 2;
-        var typicalBaselineGap = gaps.Length % 2 == 0
-            ? (gaps[middle - 1] + gaps[middle]) / 2d
-            : gaps[middle];
+        var rowGaps = new List<double>();
+        for (var i = 0; i < baselines.Length - 1; i++)
+        {
+            var gap = baselines[i + 1] - baselines[i];
+            if (gap >= microJitterFloor)
+                rowGaps.Add(gap);
+        }
 
-        // Stay below half the typical baseline pitch so adjacent rows cannot collapse together.
-        return Math.Clamp(typicalBaselineGap * 0.45d, 0.05d, 3.5d);
+        if (rowGaps.Count == 0)
+            return Math.Clamp(typicalFontSize * 0.30d, 0.05d, 3.5d);
+
+        rowGaps.Sort();
+        var middle = rowGaps.Count / 2;
+        var typicalRowPitch = rowGaps.Count % 2 == 0
+            ? (rowGaps[middle - 1] + rowGaps[middle]) / 2d
+            : rowGaps[middle];
+
+        var minTol = typicalFontSize >= 2d ? Math.Min(1.5d, typicalFontSize * 0.25d) : 0.05d;
+        var maxTol = Math.Max(3.5d, typicalFontSize * 0.55d);
+        return Math.Clamp(typicalRowPitch * 0.35d, minTol, maxTol);
     }
 
     private static bool TryDecompressZlib(byte[] compressed, out byte[] decompressed)
@@ -1033,13 +1741,21 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         }
     }
 
-    private static void ParseToUnicodeCMap(string cmapText, Dictionary<int, string> map)
+    private static int ParseToUnicodeCMap(string cmapText, Dictionary<int, string> map)
     {
+        var maxSourceHexLen = 0;
+        foreach (Match section in Regex.Matches(cmapText, @"begincodespacerange([\s\S]*?)endcodespacerange"))
+        {
+            foreach (Match m in Regex.Matches(section.Groups[1].Value, @"<([0-9A-Fa-f]+)>"))
+                maxSourceHexLen = Math.Max(maxSourceHexLen, m.Groups[1].Value.Length);
+        }
+
         var bfCharRegex = new Regex(@"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>");
         foreach (Match section in Regex.Matches(cmapText, @"beginbfchar([\s\S]*?)endbfchar"))
         {
             foreach (Match m in bfCharRegex.Matches(section.Groups[1].Value))
             {
+                maxSourceHexLen = Math.Max(maxSourceHexLen, m.Groups[1].Value.Length);
                 var src = Convert.ToInt32(m.Groups[1].Value, 16);
                 var dst = DecodeUtf16Hex(m.Groups[2].Value);
                 if (!string.IsNullOrEmpty(dst))
@@ -1057,6 +1773,7 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
             var body = section.Groups[1].Value;
             foreach (Match m in rangeArrayRegex.Matches(body))
             {
+                maxSourceHexLen = Math.Max(maxSourceHexLen, m.Groups[1].Value.Length);
                 var start = Convert.ToInt32(m.Groups[1].Value, 16);
                 var end = Convert.ToInt32(m.Groups[2].Value, 16);
                 var items = Regex.Matches(m.Groups[3].Value, @"<([0-9A-Fa-f]+)>");
@@ -1070,6 +1787,7 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
 
             foreach (Match m in rangeScalarRegex.Matches(body))
             {
+                maxSourceHexLen = Math.Max(maxSourceHexLen, m.Groups[1].Value.Length);
                 var start = Convert.ToInt32(m.Groups[1].Value, 16);
                 var end = Convert.ToInt32(m.Groups[2].Value, 16);
                 var dstStart = Convert.ToInt32(m.Groups[3].Value, 16);
@@ -1079,6 +1797,8 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
                 }
             }
         }
+
+        return maxSourceHexLen <= 2 && maxSourceHexLen > 0 ? 1 : 2;
     }
 
     private static string DecodeUtf16Hex(string hex)
@@ -1088,96 +1808,319 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         return bytes.Length >= 2 ? Encoding.BigEndianUnicode.GetString(bytes) : Encoding.Latin1.GetString(bytes);
     }
 
-    private static List<(double X, double Y, string Text)> ParsePdfContentStreamTextItems(
+    private enum PdfTokenKind { Number, Name, LiteralString, HexString, Array, Operator }
+    private sealed record PdfToken(PdfTokenKind Kind, string Text, List<PdfToken>? ArrayItems = null);
+
+    private static List<PdfTextItem> ParsePdfContentStreamTextItems(
         string stream,
-        Dictionary<string, Dictionary<int, string>> pageFontCMaps,
-        Dictionary<int, string> fallbackCMap)
+        Dictionary<string, PdfFontCMap> pageFontCMaps,
+        PdfFontCMap fallbackCMap,
+        Dictionary<string, int> pageXObjects,
+        Dictionary<int, PdfIndirectObject> allObjects,
+        Dictionary<int, PdfFontCMap> resolvedFontCMaps,
+        PdfMatrix initialCtm,
+        int depth)
     {
-        var items = new List<(double X, double Y, string Text)>();
-        var btBlocks = Regex.Matches(stream, @"BT\b([\s\S]*?)\bET\b");
+        var items = new List<PdfTextItem>();
+        if (depth > 5 || string.IsNullOrEmpty(stream)) return items;
 
-        var opRegex = new Regex(
-            @"/([A-Za-z0-9_\-\+]+)\s+-?\d+(?:\.\d+)?\s+Tf\b"
-            + @"|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b"
-            + @"|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(T[dD])\b"
-            + @"|(-?\d+(?:\.\d+)?)\s+TL\b"
-            + @"|\b(T\*)"
-            + @"|\[((?:[^\[\]]|\([^\)]*\))*)\]\s*TJ\b"
-            + @"|(\((?:\\.|[^\\\)])*\)|<[0-9A-Fa-f\s]+>)\s*(?:Tj|'|""\s*)"
-        );
+        var tokens = TokenizePdfContentStream(stream);
+        var ctmStack = new Stack<PdfMatrix>();
+        var ctm = initialCtm;
+        var inText = false;
+        var tm = PdfMatrix.Identity;
+        var tlm = PdfMatrix.Identity;
+        var leading = 0d;
+        var fontSize = 10d;
+        var horizontalScale = 1d;
+        var activeCMap = fallbackCMap;
+        var operands = new List<PdfToken>(8);
 
-        foreach (Match block in btBlocks)
+        static double AsNumber(PdfToken token)
+            => double.TryParse(token.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) ? val : 0d;
+
+        void EmitText(string rawText)
         {
-            var body = block.Groups[1].Value;
-            double lineX = 0, lineY = 0, x = 0, y = 0, leading = 0;
-            var activeCMap = fallbackCMap;
+            var txt = rawText.Trim();
+            if (string.IsNullOrEmpty(txt)) return;
+            var render = PdfMatrix.Multiply(tm, ctm);
+            var scaleX = Math.Sqrt(render.A * render.A + render.B * render.B) * horizontalScale;
+            var effFontSize = Math.Max(0.1d, Math.Abs(fontSize) * (scaleX > 0.0001d ? scaleX : 1d));
+            items.Add(new PdfTextItem(render.E, render.F, effFontSize, txt));
+        }
 
-            foreach (Match op in opRegex.Matches(body))
+        string DecodeToken(PdfToken token) => token.Kind switch
+        {
+            PdfTokenKind.LiteralString => DecodePdfLiteralString(token.Text, activeCMap),
+            PdfTokenKind.HexString => DecodePdfHexString(token.Text, activeCMap),
+            _ => string.Empty
+        };
+
+        foreach (var token in tokens)
+        {
+            if (token.Kind != PdfTokenKind.Operator)
             {
-                if (op.Groups[1].Success)
-                {
-                    var fontAlias = op.Groups[1].Value;
-                    activeCMap = pageFontCMaps.TryGetValue(fontAlias, out var specific) ? specific : fallbackCMap;
-                }
-                else if (op.Groups[2].Success)
-                {
-                    x = lineX = double.Parse(op.Groups[6].Value, CultureInfo.InvariantCulture);
-                    y = lineY = double.Parse(op.Groups[7].Value, CultureInfo.InvariantCulture);
-                }
-                else if (op.Groups[8].Success)
-                {
-                    var tx = double.Parse(op.Groups[8].Value, CultureInfo.InvariantCulture);
-                    var ty = double.Parse(op.Groups[9].Value, CultureInfo.InvariantCulture);
-                    lineX += tx;
-                    lineY += ty;
-                    x = lineX;
-                    y = lineY;
-                    if (op.Groups[10].Value == "TD")
-                        leading = -ty;
-                }
-                else if (op.Groups[11].Success)
-                {
-                    leading = double.Parse(op.Groups[11].Value, CultureInfo.InvariantCulture);
-                }
-                else if (op.Groups[12].Success)
-                {
-                    lineY -= leading;
-                    x = lineX;
-                    y = lineY;
-                }
-                else if (op.Groups[13].Success)
-                {
-                    var arrayBody = op.Groups[13].Value;
-                    var sb = new StringBuilder();
-                    foreach (Match piece in Regex.Matches(arrayBody, @"\((?:\\.|[^\\\)])*\)|<[0-9A-Fa-f\s]+>|-?\d+(?:\.\d+)?"))
-                    {
-                        var token = piece.Value;
-                        if (token.StartsWith('('))
-                            sb.Append(DecodePdfLiteralString(token, activeCMap));
-                        else if (token.StartsWith('<'))
-                            sb.Append(DecodePdfHexString(token, activeCMap));
-                        else if (double.TryParse(token, NumberStyles.Any, CultureInfo.InvariantCulture, out var kern) && kern < -180)
-                            sb.Append(' ');
-                    }
-                    var txt = sb.ToString().Trim();
-                    if (!string.IsNullOrEmpty(txt))
-                        items.Add((x, y, txt));
-                }
-                else if (op.Groups[14].Success)
-                {
-                    var tok = op.Groups[14].Value;
-                    var txt = tok.StartsWith('(') ? DecodePdfLiteralString(tok, activeCMap) : DecodePdfHexString(tok, activeCMap);
-                    txt = txt.Trim();
-                    if (!string.IsNullOrEmpty(txt))
-                        items.Add((x, y, txt));
-                }
+                operands.Add(token);
+                continue;
             }
+
+            switch (token.Text)
+            {
+                case "q":
+                    ctmStack.Push(ctm);
+                    break;
+                case "Q":
+                    if (ctmStack.Count > 0) ctm = ctmStack.Pop();
+                    break;
+                case "cm":
+                    if (operands.Count >= 6)
+                    {
+                        var n = operands.Count;
+                        var m = new PdfMatrix(
+                            AsNumber(operands[n - 6]), AsNumber(operands[n - 5]),
+                            AsNumber(operands[n - 4]), AsNumber(operands[n - 3]),
+                            AsNumber(operands[n - 2]), AsNumber(operands[n - 1]));
+                        ctm = PdfMatrix.Multiply(m, ctm);
+                    }
+                    break;
+                case "BT":
+                    inText = true;
+                    tm = PdfMatrix.Identity;
+                    tlm = PdfMatrix.Identity;
+                    break;
+                case "ET":
+                    inText = false;
+                    break;
+                case "Tf":
+                    if (operands.Count >= 2)
+                    {
+                        var fontAlias = operands[^2].Text.TrimStart('/');
+                        fontSize = AsNumber(operands[^1]);
+                        if (Math.Abs(fontSize) < 0.001d) fontSize = 10d;
+                        activeCMap = pageFontCMaps.TryGetValue(fontAlias, out var specific) ? specific : fallbackCMap;
+                    }
+                    break;
+                case "Tz":
+                    if (operands.Count >= 1)
+                    {
+                        var pct = AsNumber(operands[^1]);
+                        if (pct > 1d) horizontalScale = pct / 100d;
+                    }
+                    break;
+                case "Tm":
+                    if (operands.Count >= 6)
+                    {
+                        var n = operands.Count;
+                        tm = tlm = new PdfMatrix(
+                            AsNumber(operands[n - 6]), AsNumber(operands[n - 5]),
+                            AsNumber(operands[n - 4]), AsNumber(operands[n - 3]),
+                            AsNumber(operands[n - 2]), AsNumber(operands[n - 1]));
+                    }
+                    break;
+                case "Td":
+                case "TD":
+                    if (operands.Count >= 2)
+                    {
+                        var tx = AsNumber(operands[^2]);
+                        var ty = AsNumber(operands[^1]);
+                        tlm = PdfMatrix.Multiply(PdfMatrix.Translate(tx, ty), tlm);
+                        tm = tlm;
+                        if (token.Text == "TD")
+                            leading = -ty;
+                    }
+                    break;
+                case "TL":
+                    if (operands.Count >= 1)
+                        leading = AsNumber(operands[^1]);
+                    break;
+                case "T*":
+                    tlm = PdfMatrix.Multiply(PdfMatrix.Translate(0d, -leading), tlm);
+                    tm = tlm;
+                    break;
+                case "Tj":
+                    if (inText && operands.Count >= 1)
+                        EmitText(DecodeToken(operands[^1]));
+                    break;
+                case "'":
+                    if (inText && operands.Count >= 1)
+                    {
+                        tlm = PdfMatrix.Multiply(PdfMatrix.Translate(0d, -leading), tlm);
+                        tm = tlm;
+                        EmitText(DecodeToken(operands[^1]));
+                    }
+                    break;
+                case "\"":
+                    if (inText && operands.Count >= 1)
+                    {
+                        tlm = PdfMatrix.Multiply(PdfMatrix.Translate(0d, -leading), tlm);
+                        tm = tlm;
+                        EmitText(DecodeToken(operands[^1]));
+                    }
+                    break;
+                case "TJ":
+                    if (inText && operands.Count >= 1 && operands[^1].Kind == PdfTokenKind.Array && operands[^1].ArrayItems is { } arr)
+                    {
+                        var sb = new StringBuilder();
+                        foreach (var piece in arr)
+                        {
+                            if (piece.Kind is PdfTokenKind.LiteralString or PdfTokenKind.HexString)
+                                sb.Append(DecodeToken(piece));
+                            else if (piece.Kind == PdfTokenKind.Number && AsNumber(piece) < -180d)
+                                sb.Append(' ');
+                        }
+                        EmitText(sb.ToString());
+                    }
+                    break;
+                case "Do":
+                    if (operands.Count >= 1)
+                    {
+                        var xName = operands[^1].Text.TrimStart('/');
+                        if (pageXObjects.TryGetValue(xName, out var xObjNum)
+                            && allObjects.TryGetValue(xObjNum, out var xObj)
+                            && xObj.StreamBytes is not null
+                            && Regex.IsMatch(xObj.HeaderText, @"/Subtype\s*/Form\b"))
+                        {
+                            var formCtm = ctm;
+                            var matMatch = Regex.Match(xObj.HeaderText, @"/Matrix\s*\[\s*(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)\s*\]");
+                            if (matMatch.Success)
+                            {
+                                var formMatrix = new PdfMatrix(
+                                    double.Parse(matMatch.Groups[1].Value, CultureInfo.InvariantCulture),
+                                    double.Parse(matMatch.Groups[2].Value, CultureInfo.InvariantCulture),
+                                    double.Parse(matMatch.Groups[3].Value, CultureInfo.InvariantCulture),
+                                    double.Parse(matMatch.Groups[4].Value, CultureInfo.InvariantCulture),
+                                    double.Parse(matMatch.Groups[5].Value, CultureInfo.InvariantCulture),
+                                    double.Parse(matMatch.Groups[6].Value, CultureInfo.InvariantCulture));
+                                formCtm = PdfMatrix.Multiply(formMatrix, ctm);
+                            }
+
+                            var formRes = ResolveEffectiveResourcesText(xObj, allObjects);
+                            var formFonts = ResolveFontCMapsFromResources(formRes, allObjects, resolvedFontCMaps);
+                            foreach (var kv in pageFontCMaps) formFonts.TryAdd(kv.Key, kv.Value);
+                            var formXObjs = ResolveXObjectMapFromResources(formRes, allObjects);
+                            var formItems = ParsePdfContentStreamTextItems(
+                                Encoding.Latin1.GetString(xObj.StreamBytes),
+                                formFonts,
+                                fallbackCMap,
+                                formXObjs,
+                                allObjects,
+                                resolvedFontCMaps,
+                                formCtm,
+                                depth + 1);
+                            items.AddRange(formItems);
+                        }
+                    }
+                    break;
+            }
+
+            operands.Clear();
         }
 
         return items;
     }
 
-    private static string DecodePdfLiteralString(string literal, Dictionary<int, string> cmap)
+    private static List<PdfToken> TokenizePdfContentStream(string stream)
+    {
+        var tokens = new List<PdfToken>();
+        var i = 0;
+        var len = stream.Length;
+
+        static bool IsDelimiter(char ch) => ch is '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '/' or '%';
+
+        PdfToken? ReadNext()
+        {
+            while (i < len)
+            {
+                var ch = stream[i];
+                if (char.IsWhiteSpace(ch)) { i++; continue; }
+                if (ch == '%')
+                {
+                    while (i < len && stream[i] != '\n' && stream[i] != '\r') i++;
+                    continue;
+                }
+                break;
+            }
+            if (i >= len) return null;
+
+            var c = stream[i];
+            if (c == '(')
+            {
+                var start = i++;
+                var depth = 1;
+                while (i < len && depth > 0)
+                {
+                    if (stream[i] == '\\') { i += 2; continue; }
+                    if (stream[i] == '(') depth++;
+                    else if (stream[i] == ')') depth--;
+                    i++;
+                }
+                return new PdfToken(PdfTokenKind.LiteralString, stream.Substring(start, i - start));
+            }
+            if (c == '<')
+            {
+                if (i + 1 < len && stream[i + 1] == '<')
+                {
+                    // Skip inline dictionary << ... >>
+                    i += 2;
+                    var d = 1;
+                    while (i + 1 < len && d > 0)
+                    {
+                        if (stream[i] == '<' && stream[i + 1] == '<') { d++; i += 2; }
+                        else if (stream[i] == '>' && stream[i + 1] == '>') { d--; i += 2; }
+                        else i++;
+                    }
+                    return ReadNext();
+                }
+                var start = i++;
+                while (i < len && stream[i] != '>') i++;
+                if (i < len) i++;
+                return new PdfToken(PdfTokenKind.HexString, stream.Substring(start, i - start));
+            }
+            if (c == '[')
+            {
+                i++;
+                var arr = new List<PdfToken>();
+                while (i < len)
+                {
+                    while (i < len && char.IsWhiteSpace(stream[i])) i++;
+                    if (i < len && stream[i] == ']') { i++; break; }
+                    var inner = ReadNext();
+                    if (inner is null) break;
+                    arr.Add(inner);
+                }
+                return new PdfToken(PdfTokenKind.Array, "[]", arr);
+            }
+            if (c == '/')
+            {
+                var start = i++;
+                while (i < len && !char.IsWhiteSpace(stream[i]) && !IsDelimiter(stream[i])) i++;
+                return new PdfToken(PdfTokenKind.Name, stream.Substring(start, i - start));
+            }
+            if (c is '>' or ']' or '{' or '}' or ')')
+            {
+                i++;
+                return ReadNext();
+            }
+
+            var tokStart = i;
+            while (i < len && !char.IsWhiteSpace(stream[i]) && !IsDelimiter(stream[i])) i++;
+            var word = stream.Substring(tokStart, i - tokStart);
+            if (double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                return new PdfToken(PdfTokenKind.Number, word);
+            return new PdfToken(PdfTokenKind.Operator, word);
+        }
+
+        while (i < len)
+        {
+            var tok = ReadNext();
+            if (tok is null) break;
+            tokens.Add(tok);
+        }
+
+        return tokens;
+    }
+
+    private static string DecodePdfLiteralString(string literal, PdfFontCMap cmap)
     {
         var inner = literal.Length >= 2 ? literal[1..^1] : literal;
         var bytes = new List<byte>(inner.Length);
@@ -1231,21 +2174,21 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         return DecodePdfHexString($"<{hex}>", cmap);
     }
 
-    private static string DecodePdfHexString(string hexToken, Dictionary<int, string> cmap)
+    private static string DecodePdfHexString(string hexToken, PdfFontCMap cmap)
     {
         var hex = Regex.Replace(hexToken.Trim('<', '>'), @"\s+", "");
         if (hex.Length == 0) return string.Empty;
         if (hex.Length % 2 != 0) hex += "0";
 
-        // Try 2-byte CID lookup first if CMap is populated
-        if (cmap.Count > 0 && hex.Length % 4 == 0)
+        // Try 2-byte CID lookup first if CMap is 2-byte populated
+        if (cmap.Map.Count > 0 && cmap.ByteWidth >= 2 && hex.Length % 4 == 0)
         {
             var sb = new StringBuilder();
             var matchedAny = false;
             for (var i = 0; i < hex.Length; i += 4)
             {
                 var code = Convert.ToInt32(hex.Substring(i, 4), 16);
-                if (cmap.TryGetValue(code, out var mapped))
+                if (cmap.Map.TryGetValue(code, out var mapped))
                 {
                     sb.Append(mapped);
                     matchedAny = true;
@@ -1263,7 +2206,7 @@ public sealed partial class UtilityWorkbookReader : IUtilityWorkbookReader
         var fallback = new StringBuilder(bytes.Length);
         foreach (var b in bytes)
         {
-            if (cmap.TryGetValue(b, out var mapped))
+            if (cmap.Map.TryGetValue(b, out var mapped))
                 fallback.Append(mapped);
             else if (b >= 32)
                 fallback.Append((char)b);

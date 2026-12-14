@@ -293,6 +293,291 @@ ET
         preview.Rows.Single().TotalAmount.Should().Be(1005440m);
     }
 
+    [Fact]
+    public async Task Realistic_excel_exported_pdf_with_headers_hyphens_subtotals_split_numbers_bold_jitter_and_cm_transform_parses_cleanly()
+    {
+        var (conn, ctx, _) = await CreateSeededDbAsync();
+        await using var _ = conn;
+        await using var __ = ctx;
+
+        var service = new UtilityImportService(ctx, new UtilityWorkbookReader(), new SePayService(CreateSePayConfig()));
+
+        // Simulates real Microsoft Excel / Chrome Print-to-PDF quirks:
+        // - Hyphenated school banner + title with year + wrapped VAT header + formula row
+        // - Bold total column slightly offset in Y (699.3 vs 700.0)
+        // - Kerning-split thousands number ("781" + ".280" and "1.005" + ".440")
+        // - Subtotal row with 7 summed columns + Vietnamese date footer + page number
+        // - Second row rendered inside a flipped/translated CTM ("q 1 0 0 1 0 -20 cm ... Q")
+        var pdfContent = """
+BT
+/F1 10 Tf
+1 0 0 1 40 780 Tm (DAI HOC THAI NGUYEN - KY TUC XA) Tj
+1 0 0 1 40 764 Tm (BANG TONG HOP TIEN DIEN NUOC PHAI THU KTX THANG 10/2026) Tj
+1 0 0 1 40 748 Tm (Gia 2380+VAT 8% Tieu thu*11800*VAT 5% DV thoat nuoc 1500d*VAT 8%) Tj
+1 0 0 1 40 734 Tm (1 2 3=2-1 4 5=4*3 6 7 8=7-6 9 10 11 12=11+5) Tj
+1 0 0 1 25 700 Tm (A1) Tj
+1 0 0 1 55 700 Tm (P) Tj
+1 0 0 1 65 700 Tm (1) Tj
+1 0 0 1 95 700 Tm (3264) Tj
+1 0 0 1 135 700 Tm (3568) Tj
+1 0 0 1 175 700 Tm (304) Tj
+1 0 0 1 210 700 Tm (2570) Tj
+1 0 0 1 250 700 Tm (781) Tj
+1 0 0 1 264.5 700 Tm (.280) Tj
+1 0 0 1 305 700 Tm (190) Tj
+1 0 0 1 340 700 Tm (206) Tj
+1 0 0 1 375 700 Tm (16) Tj
+1 0 0 1 410 700 Tm (198.240) Tj
+1 0 0 1 465 700 Tm (25.920) Tj
+1 0 0 1 515 700 Tm (224.160) Tj
+1 0 0 1 570 699.3 Tm (1.005) Tj
+1 0 0 1 592 699.3 Tm (.440) Tj
+ET
+q
+1 0 0 1 0 -18 cm
+BT
+/F1 10 Tf
+1 0 0 1 55 700 Tm (2 30539 31180 641 2570 1.647.370 253 296 43 532.770 69.660 602.430 2.249.800) Tj
+ET
+Q
+BT
+/F1 10 Tf
+1 0 0 1 40 660 Tm (Cong nha A1 945 2.428.650 59 731.010 95.580 826.590 3.255.240) Tj
+1 0 0 1 40 640 Tm (Thai Nguyen, ngay 02 thang 11 nam 2026) Tj
+1 0 0 1 260 620 Tm (Trang 1 / 4) Tj
+ET
+""";
+
+        var pdfBytes = BuildMinimalFlatePdf(pdfContent);
+        using var ms = new MemoryStream(pdfBytes);
+        var preview = await service.PreviewAsync(ms, "BangDienNuoc-10-2026.pdf");
+
+        preview.SourceFormat.Should().Be("PDF");
+        preview.PeriodMonth.Should().Be(10);
+        preview.PeriodYear.Should().Be(2026);
+        preview.ReadyCount.Should().Be(2);
+        preview.ErrorCount.Should().Be(0);
+        preview.Rows.Should().Contain(r => r.MatchedBuildingCode == "A1" && r.MatchedRoomNumber == "P1" && r.TotalAmount == 1005440m);
+        preview.Rows.Should().Contain(r => r.MatchedBuildingCode == "A1" && r.MatchedRoomNumber == "P2" && r.TotalAmount == 2249800m);
+        preview.TotalCollectibleAmount.Should().Be(1005440m + 2249800m);
+    }
+
+    [Fact]
+    public async Task Official_ktx_13_column_november_2026_pdf_without_electric_price_column_parses_all_rows_and_auto_detects_rates()
+    {
+        var (conn, ctx, _) = await CreateSeededDbAsync();
+        await using var _ = conn;
+        await using var __ = ctx;
+
+        var service = new UtilityImportService(ctx, new UtilityWorkbookReader(), new SePayService(CreateSePayConfig()));
+
+        var pdfContent = """
+BT
+/F1 10 Tf
+1 0 0 1 40 780 Tm (BANG TONG HOP TIEN DIEN NUOC PHAI THU KTX THANG 11/2026) Tj
+1 0 0 1 40 764 Tm (Tieu thu*13400* VAT 5% DV thoat nuoc (Tieu thu*1500d* VAT 8%)) Tj
+1 0 0 1 40 748 Tm (1 2 3=2-1 5=4*3 6 7 8=7-6 9 10 11 12=11+5) Tj
+1 0 0 1 25 710 Tm (A1) Tj
+1 0 0 1 55 710 Tm (1 3568 3911 343 881.510 206 227 21 295.470 34.020 329.490 1.211.000) Tj
+1 0 0 1 55 692 Tm (2 26307 26510 203 521.710 3571 3571 0 - 0 0 521.710) Tj
+1 0 0 1 25 660 Tm (A4) Tj
+1 0 0 1 55 660 Tm (TH be 28452 28452 0 0 246 265 19 267.330 30.780 298.110 298.110) Tj
+1 0 0 1 55 642 Tm (TH1 41745 42076 331 850.670 272 286 14 196.980 22.680 219.660 1.070.330) Tj
+1 0 0 1 25 610 Tm (A5) Tj
+1 0 0 1 55 610 Tm (TH 14629 14790 161 413.770 1085 1106 21 295.470 34.020 329.490 743.260) Tj
+1 0 0 1 25 580 Tm (A11) Tj
+1 0 0 1 55 580 Tm (216 51089 51314 125 321.250 4545 4545 -6 (84.420) -9.720 321.250) Tj
+1 0 0 1 55 562 Tm (Dung 17681 18137 456 1.171.920 4609 4634 25 351.750 40.500 392.250 1.564.170) Tj
+ET
+""";
+
+        var pdfBytes = BuildMinimalFlatePdf(pdfContent);
+        using var ms = new MemoryStream(pdfBytes);
+        var preview = await service.PreviewAsync(ms, "Dien_nuoc_KTX_T11.2026.pdf");
+
+        preview.SourceFormat.Should().Be("PDF");
+        preview.PeriodMonth.Should().Be(11);
+        preview.PeriodYear.Should().Be(2026);
+        preview.DetectedElectricUnitPrice.Should().Be(2570m);
+        preview.DetectedWaterSupplyUnitPrice.Should().Be(14070m);
+        preview.DetectedWaterDrainageUnitPrice.Should().Be(1620m);
+        preview.DetectedWaterUnitPrice.Should().Be(15690m);
+        preview.TotalRows.Should().Be(7);
+        preview.ReadyCount.Should().Be(5);
+        preview.ErrorCount.Should().Be(1);
+        preview.UnmatchedRoomCount.Should().Be(1);
+        preview.Warnings.Should().NotContain(w => w.Contains("không đủ", StringComparison.OrdinalIgnoreCase));
+
+        var p1 = preview.Rows.Single(r => r.MatchedBuildingCode == "A1" && r.MatchedRoomNumber == "P1");
+        p1.ElectricOldIndex.Should().Be(3568);
+        p1.ElectricNewIndex.Should().Be(3911);
+        p1.ElectricConsumption.Should().Be(343m);
+        p1.ElectricUnitPrice.Should().Be(2570m);
+        p1.ElectricAmount.Should().Be(881510m);
+        p1.WaterOldIndex.Should().Be(206);
+        p1.WaterNewIndex.Should().Be(227);
+        p1.WaterConsumption.Should().Be(21m);
+        p1.WaterSupplyAmount.Should().Be(295470m);
+        p1.WaterDrainageAmount.Should().Be(34020m);
+        p1.WaterAmount.Should().Be(329490m);
+        p1.TotalAmount.Should().Be(1211000m);
+        p1.Status.Should().Be(UtilityImportRowStatus.Ready);
+
+        var p2 = preview.Rows.Single(r => r.MatchedBuildingCode == "A1" && r.MatchedRoomNumber == "P2");
+        p2.WaterConsumption.Should().Be(0m);
+        p2.WaterAmount.Should().Be(0m);
+        p2.TotalAmount.Should().Be(521710m);
+        p2.Status.Should().Be(UtilityImportRowStatus.Ready);
+
+        var a4ThBe = preview.Rows.Single(r => r.MatchedBuildingCode == "A4" && r.MatchedRoomNumber == "TH");
+        a4ThBe.ElectricConsumption.Should().Be(0m);
+        a4ThBe.ElectricAmount.Should().Be(0m);
+        a4ThBe.WaterConsumption.Should().Be(19m);
+        a4ThBe.TotalAmount.Should().Be(298110m);
+        a4ThBe.Status.Should().Be(UtilityImportRowStatus.Ready);
+
+        var a11Anomaly = preview.Rows.Single(r => r.MatchedBuildingCode == "A11" && r.MatchedRoomNumber == "P216");
+        a11Anomaly.WaterConsumption.Should().Be(-6m);
+        a11Anomaly.Status.Should().Be(UtilityImportRowStatus.Error);
+
+        preview.Rows.Should().Contain(r =>
+            r.RawRoomLabel == "Dung"
+            && r.RawBuildingCode == string.Empty
+            && r.Status == UtilityImportRowStatus.UnmatchedRoom
+            && r.Note != null
+            && r.Note.StartsWith("Phòng quản sinh", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Unequal_height_pdf_building_blocks_keep_room_111_in_A7_and_mark_Dung_as_warden_room()
+    {
+        var (conn, ctx, _) = await CreateSeededDbAsync();
+        await using var _ = conn;
+        await using var __ = ctx;
+
+        var a7 = new Building { Code = "A7", Name = "Tòa A7", Area = BuildingArea.North, DesignatedGender = Gender.Male, TotalRooms = 3, Capacity = 18 };
+        var a8 = new Building { Code = "A8", Name = "Tòa A8", Area = BuildingArea.North, DesignatedGender = Gender.Male, TotalRooms = 2, Capacity = 12 };
+        ctx.Buildings.AddRange(a7, a8);
+        await ctx.SaveChangesAsync();
+
+        ctx.Rooms.AddRange(
+            new Room { BuildingId = a7.Id, RoomNumber = "P109", Floor = 3, Capacity = 5, QrToken = "t-a7-p109" },
+            new Room { BuildingId = a7.Id, RoomNumber = "P110", Floor = 3, Capacity = 4, QrToken = "t-a7-p110" },
+            new Room { BuildingId = a7.Id, RoomNumber = "P112", Floor = 3, Capacity = 6, QrToken = "t-a7-p112" },
+            new Room { BuildingId = a8.Id, RoomNumber = "P150", Floor = 1, Capacity = 4, QrToken = "t-a8-p150" },
+            new Room { BuildingId = a8.Id, RoomNumber = "P151", Floor = 1, Capacity = 7, QrToken = "t-a8-p151" }
+        );
+        await ctx.SaveChangesAsync();
+
+        var service = new UtilityImportService(ctx, new UtilityWorkbookReader(), new SePayService(CreateSePayConfig()));
+
+        // A7 label is centered much higher (Y=720) than room 111 (Y=520), while A8 label sits closer (Y=450).
+        // Room 111 must still be identified as Tòa A7 (NOT A8), and trailing "Dung" must be recognized as Phòng quản sinh (NOT A8).
+        var pdfContent = """
+BT
+/F1 10 Tf
+1 0 0 1 40 780 Tm (BANG TONG HOP TIEN DIEN NUOC PHAI THU KTX THANG 11/2026) Tj
+1 0 0 1 40 760 Tm (1 2 3=2-1 5=4*3 6 7 8=7-6 9 10 11 12=11+5) Tj
+1 0 0 1 25 720 Tm (A7) Tj
+1 0 0 1 55 560 Tm (109 26407 26591 184 472.880 454 461 7 98.490 11.340 109.830 582.710) Tj
+1 0 0 1 55 540 Tm (110 44820 45100 280 719.600 6769 6809 40 562.800 64.800 627.600 1.347.200) Tj
+1 0 0 1 55 520 Tm (111 50571 51259 488 1.254.160 807 847 28 393.960 45.360 439.320 1.693.480) Tj
+1 0 0 1 55 500 Tm (112 23161 23436 275 706.750 4209 4232 23 323.610 37.260 360.870 1.067.620) Tj
+1 0 0 1 25 450 Tm (A8) Tj
+1 0 0 1 55 460 Tm (150 15269 15378 109 280.130 83 99 16 225.120 25.920 251.040 531.170) Tj
+1 0 0 1 55 440 Tm (151 24477 24650 173 444.610 2731 2740 9 126.630 14.580 141.210 585.820) Tj
+1 0 0 1 55 420 Tm (Dung 17681 18137 456 1.171.920 4609 4634 25 351.750 40.500 392.250 1.564.170) Tj
+ET
+""";
+
+        var pdfBytes = BuildMinimalFlatePdf(pdfContent);
+        using var ms = new MemoryStream(pdfBytes);
+        var preview = await service.PreviewAsync(ms, "Dien_nuoc_KTX_T11.2026.pdf");
+
+        preview.ReadyCount.Should().Be(5);
+        preview.UnmatchedRoomCount.Should().Be(2);
+
+        var row111 = preview.Rows.Single(r => r.RawRoomLabel == "111");
+        row111.Status.Should().Be(UtilityImportRowStatus.UnmatchedRoom);
+        row111.RawBuildingCode.Should().Be("A7");
+        row111.Note.Should().Contain("Tòa A7");
+
+        var rowDung = preview.Rows.Single(r => r.RawRoomLabel == "Dung");
+        rowDung.Status.Should().Be(UtilityImportRowStatus.UnmatchedRoom);
+        rowDung.RawBuildingCode.Should().BeEmpty();
+        rowDung.Note.Should().StartWith("Phòng quản sinh");
+    }
+
+    [Fact]
+    public async Task Official_ktx_13_column_csv_without_electric_price_column_auto_derives_electric_price_and_imports_cleanly()
+    {
+        var (conn, ctx, _) = await CreateSeededDbAsync();
+        await using var _ = conn;
+        await using var __ = ctx;
+
+        var service = new UtilityImportService(ctx, new UtilityWorkbookReader(), new SePayService(CreateSePayConfig()));
+
+        var csv = string.Join("\n",
+        [
+            "BẢNG TỔNG HỢP TIỀN ĐIỆN NƯỚC PHẢI THU KTX,,,,,,,,,,,,",
+            "THÁNG 11/2026,,,,,,,,,,,,",
+            "D,P,Tiền điện,,,,Tiền nước,,,,,,Tổng phải thu",
+            "D,P,Chỉ số đầu,Chỉ số cuối,Số tiêu thụ,Tổng tiền điện,Chỉ số đầu,Chỉ số cuối,Số tiêu thụ,Tiêu thụ*13400* VAT 5%,DV thoát nước (1500*VAT 8%),Tổng tiền nước,Tổng phải thu",
+            ",,1,2,3=2-1,5=4*3,6,7,8=7-6,9,10,11,12=11+5",
+            "A1,1,3568,3911,343,881.510,206,227,21,295.470,34.020,329.490,1.211.000",
+            "A1,2,31180,31765,585,1.503.450,296,326,30,422.100,48.600,470.700,1.974.150"
+        ]);
+
+        using var ms = new MemoryStream(Encoding.UTF8.GetBytes(csv));
+        var preview = await service.PreviewAsync(ms, "DienNuoc-11-2026.csv");
+
+        preview.PeriodMonth.Should().Be(11);
+        preview.PeriodYear.Should().Be(2026);
+        preview.DetectedElectricUnitPrice.Should().Be(2570m);
+        preview.DetectedWaterSupplyUnitPrice.Should().Be(14070m);
+        preview.DetectedWaterDrainageUnitPrice.Should().Be(1620m);
+        preview.DetectedWaterUnitPrice.Should().Be(15690m);
+        preview.ReadyCount.Should().Be(2);
+        preview.ErrorCount.Should().Be(0);
+        preview.TotalCollectibleAmount.Should().Be(1211000m + 1974150m);
+    }
+
+    [Fact]
+    public async Task Official_ktx_14_column_pdf_with_11_number_negative_water_row_preserves_14_column_alignment()
+    {
+        var (conn, ctx, _) = await CreateSeededDbAsync();
+        await using var _ = conn;
+        await using var __ = ctx;
+
+        var service = new UtilityImportService(ctx, new UtilityWorkbookReader(), new SePayService(CreateSePayConfig()));
+
+        var pdfContent = """
+BT
+/F1 10 Tf
+1 0 0 1 40 780 Tm (BANG TONG HOP TIEN DIEN NUOC PHAI THU KTX THANG 10/2026) Tj
+1 0 0 1 40 760 Tm (1 2 3=2-1 4 5=4*3 6 7 8=7-6 9 10 11 12=11+5) Tj
+1 0 0 1 25 720 Tm (A1) Tj
+1 0 0 1 55 720 Tm (1 3264 3568 304 2570 781.280 190 206 16 198.240 25.920 224.160 1.005.440) Tj
+1 0 0 1 55 700 Tm (2 500 550 50 2570 128.500 900 890 -10 (123.900) -16.200 128.500) Tj
+ET
+""";
+
+        var pdfBytes = BuildMinimalFlatePdf(pdfContent);
+        using var ms = new MemoryStream(pdfBytes);
+        var preview = await service.PreviewAsync(ms, "DienNuoc-10-2026.pdf");
+
+        preview.ReadyCount.Should().Be(1);
+        preview.ErrorCount.Should().Be(1);
+
+        var p2 = preview.Rows.Single(r => r.MatchedBuildingCode == "A1" && r.MatchedRoomNumber == "P2");
+        p2.ElectricUnitPrice.Should().Be(2570m);
+        p2.ElectricAmount.Should().Be(128500m);
+        p2.WaterOldIndex.Should().Be(900);
+        p2.WaterNewIndex.Should().Be(890);
+        p2.WaterConsumption.Should().Be(-10m);
+        p2.Status.Should().Be(UtilityImportRowStatus.Error);
+    }
+
     private static byte[] BuildMultiFontPdf(string cmapF1, string cmapF2, string pageContent)
     {
         static byte[] Deflate(string s)

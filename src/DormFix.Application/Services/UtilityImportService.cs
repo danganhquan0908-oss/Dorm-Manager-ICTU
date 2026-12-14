@@ -413,6 +413,66 @@ public sealed class UtilityImportService(
             }
         }
 
+        // Pass 3: refine inferred building codes for unmatched PDF rows using surrounding matched DB rooms
+        // (e.g. room 111 between A7-P110 and A7-P112 is guaranteed to belong to A7, never A8)
+        var effectiveRawBuildings = new string[parsed.Rows.Count];
+        for (var i = 0; i < parsed.Rows.Count; i++)
+        {
+            var raw = parsed.Rows[i];
+            effectiveRawBuildings[i] = raw.RawBuildingCode;
+            if (resolvedRooms[i] is not null || !isPdfSource) continue;
+
+            if (!IsLikelyStudentDormRoomLabel(raw.RawRoomLabel))
+            {
+                // Named staff/warden rooms (e.g. "Dung") are standalone and should not inherit an adjacent student building
+                effectiveRawBuildings[i] = string.Empty;
+                continue;
+            }
+
+            Room? prevMatched = null;
+            for (var p = i - 1; p >= 0; p--)
+            {
+                if (resolvedRooms[p] is not null)
+                {
+                    prevMatched = resolvedRooms[p];
+                    break;
+                }
+            }
+
+            Room? nextMatched = null;
+            for (var n = i + 1; n < parsed.Rows.Count; n++)
+            {
+                if (resolvedRooms[n] is not null)
+                {
+                    nextMatched = resolvedRooms[n];
+                    break;
+                }
+            }
+
+            var prevBld = prevMatched?.Building?.Code;
+            var nextBld = nextMatched?.Building?.Code;
+            if (!string.IsNullOrWhiteSpace(prevBld)
+                && !string.IsNullOrWhiteSpace(nextBld)
+                && prevBld.Equals(nextBld, StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveRawBuildings[i] = prevBld;
+            }
+            else if (TryExtractNumericRoom(raw.RawRoomLabel, out var currentNum))
+            {
+                var prevDist = prevMatched is not null && TryExtractNumericRoom(prevMatched.RoomNumber, out var prevNum)
+                    ? Math.Abs(currentNum - prevNum)
+                    : int.MaxValue;
+                var nextDist = nextMatched is not null && TryExtractNumericRoom(nextMatched.RoomNumber, out var nextNum)
+                    ? Math.Abs(nextNum - currentNum)
+                    : int.MaxValue;
+
+                if (prevDist <= 10 && prevDist < nextDist && !string.IsNullOrWhiteSpace(prevBld))
+                    effectiveRawBuildings[i] = prevBld;
+                else if (nextDist <= 10 && nextDist < prevDist && !string.IsNullOrWhiteSpace(nextBld))
+                    effectiveRawBuildings[i] = nextBld;
+            }
+        }
+
         var claimedRoomIds = new HashSet<int>();
         var previewRows = new List<UtilityImportPreviewRowDto>();
         var warnings = new List<string>(parsed.ParserWarnings);
@@ -424,6 +484,7 @@ public sealed class UtilityImportService(
         {
             var raw = parsed.Rows[rowIdx];
             var matchedRoom = resolvedRooms[rowIdx];
+            var effectiveRawBld = effectiveRawBuildings[rowIdx];
 
             var eOld = raw.ElectricOldIndex ?? 0;
             var eNew = raw.ElectricNewIndex ?? 0;
@@ -467,7 +528,18 @@ public sealed class UtilityImportService(
             if (matchedRoom is null)
             {
                 status = UtilityImportRowStatus.UnmatchedRoom;
-                notes.Add($"Không khớp phòng sinh viên KTX nào trong hệ thống (Tòa '{raw.RawBuildingCode}', Phòng '{raw.RawRoomLabel}') — sẽ tự động bỏ qua.");
+                if (!IsLikelyStudentDormRoomLabel(raw.RawRoomLabel))
+                {
+                    notes.Add($"Phòng quản sinh / cán bộ ('{raw.RawRoomLabel}') — không thuộc danh sách phát hành hóa đơn sinh viên, hệ thống tự động bỏ qua.");
+                }
+                else if (!string.IsNullOrWhiteSpace(effectiveRawBld))
+                {
+                    notes.Add($"Phòng '{raw.RawRoomLabel}' (Tòa {effectiveRawBld}) chưa nằm trong danh sách phòng sinh viên KTX — sẽ tự động bỏ qua.");
+                }
+                else
+                {
+                    notes.Add($"Phòng '{raw.RawRoomLabel}' chưa nằm trong danh sách phòng sinh viên KTX — sẽ tự động bỏ qua.");
+                }
             }
             else if (!claimedRoomIds.Add(matchedRoom.Id))
             {
@@ -511,7 +583,7 @@ public sealed class UtilityImportService(
                 }
             }
 
-            var bCode = matchedRoom?.Building?.Code ?? raw.RawBuildingCode;
+            var bCode = matchedRoom?.Building?.Code ?? effectiveRawBld;
             var rNum = matchedRoom?.RoomNumber ?? raw.RawRoomLabel;
             string? sePayMemo = matchedRoom is not null
                 ? _sePayService.FormatCanonicalKtxMemo(bCode, rNum, duplicateRoomKeys.Contains(NormalizeRoomKey(rNum)))
@@ -520,7 +592,7 @@ public sealed class UtilityImportService(
             previewRows.Add(new UtilityImportPreviewRowDto
             {
                 SourceRowNumber = raw.SourceRowNumber,
-                RawBuildingCode = raw.RawBuildingCode,
+                RawBuildingCode = effectiveRawBld,
                 RawRoomLabel = raw.RawRoomLabel,
                 MatchedRoomId = matchedRoom?.Id,
                 MatchedBuildingCode = matchedRoom?.Building?.Code,
@@ -551,7 +623,7 @@ public sealed class UtilityImportService(
         var alreadyCount = previewRows.Count(r => r.Status == UtilityImportRowStatus.AlreadyIssued);
 
         if (unmatchedCount > 0)
-            warnings.Add($"Có {unmatchedCount} dòng không thuộc danh sách phòng sinh viên KTX (ví dụ phòng cán bộ / dịch vụ) sẽ tự động được bỏ qua.");
+            warnings.Add($"Có {unmatchedCount} dòng không thuộc danh sách phát hành hóa đơn sinh viên KTX (phòng quản sinh / cán bộ hoặc phòng chưa có trong sơ đồ SV) sẽ tự động được bỏ qua.");
         if (errorCount > 0)
             warnings.Add($"Có {errorCount} dòng phòng sinh viên bị bất thường chỉ số (ví dụ tiêu thụ âm); vui lòng kiểm tra trước khi xác nhận.");
 
@@ -715,6 +787,26 @@ public sealed class UtilityImportService(
             ? string.Empty
             : new string(raw.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
 
+    private static bool IsLikelyStudentDormRoomLabel(string? raw)
+    {
+        var key = NormalizeRoomKey(raw);
+        if (string.IsNullOrEmpty(key)) return false;
+        if (key.StartsWith("TH", StringComparison.OrdinalIgnoreCase)) return true;
+        return key.Any(char.IsDigit);
+    }
+
+    private static bool TryExtractNumericRoom(string? raw, out int number)
+    {
+        number = 0;
+        var key = NormalizeRoomKey(raw);
+        if (string.IsNullOrEmpty(key)) return false;
+        if (key.StartsWith('P') && key.Length > 1 && key[1..].All(char.IsDigit))
+            return int.TryParse(key[1..], NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        if (key.All(char.IsDigit))
+            return int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        return false;
+    }
+
     private RoomUtilityBillDto MapBillDto(RoomUtilityBill bill, UtilityMeterRecord meter, Room room, int occupancy)
     {
         var buildingCode = room.Building?.Code ?? string.Empty;
@@ -849,7 +941,7 @@ public sealed class UtilityImportService(
                 aliases.Add(compact[1..]);
             }
 
-            // KTX Basement room conventions ("TH1" -> "TH1A4", "TH2" -> "TH2A4", "TH" -> "THA5", "TH bé" -> "TH")
+            // KTX Basement room conventions ("TH1" -> "TH1A4", "TH2" -> "TH2A4", "TH" -> "THA5"/"TH BE", "TH bé" -> "TH BE"/"TH")
             if (compact.StartsWith("TH", StringComparison.OrdinalIgnoreCase))
             {
                 if (!string.IsNullOrWhiteSpace(buildingCode))
@@ -860,6 +952,14 @@ public sealed class UtilityImportService(
                     aliases.Add("TH");
                     if (!string.IsNullOrWhiteSpace(buildingCode))
                         aliases.Add($"TH{buildingCode}");
+                }
+                else if (compact == "TH")
+                {
+                    aliases.Add("THBE");
+                }
+                else if (compact == "THTO")
+                {
+                    aliases.Add("TH");
                 }
             }
 

@@ -6172,7 +6172,7 @@
                   <button type="button" class="w-chip active" data-util-preview-filter="all" onclick="setUtilityImportPreviewFilter('all', this)">Tất cả</button>
                   <button type="button" class="w-chip" data-util-preview-filter="1" onclick="setUtilityImportPreviewFilter('1', this)">Sẵn sàng phát hành</button>
                   <button type="button" class="w-chip" data-util-preview-filter="2" onclick="setUtilityImportPreviewFilter('2', this)">Đã phát hành</button>
-                  <button type="button" class="w-chip" data-util-preview-filter="3" onclick="setUtilityImportPreviewFilter('3', this)">Ngoài KTX (bỏ qua)</button>
+                  <button type="button" class="w-chip" data-util-preview-filter="3" onclick="setUtilityImportPreviewFilter('3', this)">Bỏ qua (Quản sinh / Khác)</button>
                   <button type="button" class="w-chip" data-util-preview-filter="4" onclick="setUtilityImportPreviewFilter('4', this)">Lỗi chỉ số</button>
                 </div>
                 <span style="font-size:12px;color:var(--df-ink-3);" id="utilImportRowCountHint"></span>
@@ -13646,7 +13646,7 @@
             <div class="df-util-kpi-val df-num" style="color:var(--df-ink-2);">${preview.alreadyIssuedCount} phòng</div>
           </div>
           <div class="df-util-kpi-card">
-            <div class="df-util-kpi-label">Ngoài KTX / Lỗi chỉ số</div>
+            <div class="df-util-kpi-label">Bỏ qua / Lỗi chỉ số</div>
             <div class="df-util-kpi-val df-num" style="color:${preview.errorCount > 0 ? 'var(--df-crimson-text)' : 'var(--df-amber-text)'};">${preview.unmatchedRoomCount} bỏ qua · ${preview.errorCount} lỗi</div>
           </div>
         `;
@@ -13691,13 +13691,20 @@
       }
 
       tbody.innerHTML = rows.map(r => {
+        const isStaffRoom = !r.matchedRoomId && String(r.note || "").startsWith("Phòng quản sinh");
+        const unmatchedTitle = isStaffRoom
+          ? `Phòng ${escapeHtml(r.rawRoomLabel)}`
+          : (r.rawBuildingCode ? `Tòa ${escapeHtml(r.rawBuildingCode)} · ${escapeHtml(r.rawRoomLabel)}` : escapeHtml(r.rawRoomLabel));
+        const unmatchedSub = isStaffRoom ? "Phòng quản sinh / cán bộ" : "Chưa có trong sơ đồ phòng SV";
         const roomDisplay = r.matchedRoomId
           ? `<strong>Tòa ${escapeHtml(r.matchedBuildingCode)} · ${escapeHtml(formatRoomLabel(r.matchedRoomNumber))}</strong><div style="font-size:11px;color:var(--df-ink-3);">Tệp: ${escapeHtml(r.rawBuildingCode)} / ${escapeHtml(r.rawRoomLabel)}</div>`
-          : `<strong>${escapeHtml(r.rawBuildingCode || "—")} · ${escapeHtml(r.rawRoomLabel)}</strong><div style="font-size:11px;color:var(--df-amber-text);">Không khớp phòng SV</div>`;
+          : `<strong>${unmatchedTitle}</strong><div style="font-size:11px;color:var(--df-amber-text);">${unmatchedSub}</div>`;
 
         let statusBadge = '<span class="df-util-badge paid">✓ Sẵn sàng</span>';
         if (r.status === 2) statusBadge = '<span class="df-util-badge unpaid">Đã có HĐ</span>';
-        else if (r.status === 3) statusBadge = '<span class="df-util-badge unpaid">Bỏ qua (Ngoài KTX)</span>';
+        else if (r.status === 3) statusBadge = isStaffRoom
+          ? '<span class="df-util-badge unpaid">Bỏ qua (Phòng quản sinh)</span>'
+          : '<span class="df-util-badge unpaid">Bỏ qua (Chưa có trong DS SV)</span>';
         else if (r.status === 4) statusBadge = '<span class="df-util-badge overdue">✕ Lỗi số liệu</span>';
 
         const waterBreakdown = Number(r.waterDrainageAmount || 0) > 0

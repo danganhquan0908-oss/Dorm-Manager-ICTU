@@ -106,6 +106,21 @@ public class DormFixDbContext : DbContext, IDormFixDbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DormFixDbContext).Assembly);
+
+        if (Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var index in entityType.GetIndexes())
+                {
+                    var filter = index.GetFilter();
+                    if (!string.IsNullOrWhiteSpace(filter) && filter.Contains('['))
+                    {
+                        index.SetFilter(filter.Replace('[', '"').Replace(']', '"'));
+                    }
+                }
+            }
+        }
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

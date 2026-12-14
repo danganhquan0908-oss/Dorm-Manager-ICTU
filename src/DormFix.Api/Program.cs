@@ -27,7 +27,19 @@ var keysDirectory = Path.Combine(builder.Environment.ContentRootPath, ".aspnet-k
 Directory.CreateDirectory(keysDirectory);
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
 
-var sqlServerConnection = builder.Configuration.GetConnectionString("DefaultConnection");
+var rawDefaultConnection = builder.Configuration.GetConnectionString("DefaultConnection");
+var databaseUrlEnv = builder.Configuration["DATABASE_URL"];
+var configuredConnection = !string.IsNullOrWhiteSpace(databaseUrlEnv) ? databaseUrlEnv : rawDefaultConnection;
+var configuredProvider = (builder.Configuration["DatabaseProvider"] ?? string.Empty).Trim();
+var usePostgresDatabase =
+    configuredProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase)
+    || configuredProvider.Equals("Postgres", StringComparison.OrdinalIgnoreCase)
+    || configuredProvider.Equals("Npgsql", StringComparison.OrdinalIgnoreCase)
+    || (!string.IsNullOrWhiteSpace(configuredConnection)
+        && (configuredConnection.TrimStart().StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || configuredConnection.TrimStart().StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+            || configuredConnection.Contains("Host=", StringComparison.OrdinalIgnoreCase)));
+
 var usePlaywrightDatabase = builder.Configuration.GetValue<bool>("DormFix:Testing:UseSqliteDatabase");
 if (usePlaywrightDatabase)
 {
@@ -40,14 +52,23 @@ if (usePlaywrightDatabase)
         throw new InvalidOperationException("Set ConnectionStrings__TestConnection for the isolated Playwright database.");
     builder.Services.AddDbContext<DormFixDbContext>(options => options.UseSqlite(testConnection));
 }
+else if (usePostgresDatabase)
+{
+    if (string.IsNullOrWhiteSpace(configuredConnection))
+        throw new InvalidOperationException("Set DATABASE_URL or ConnectionStrings__DefaultConnection for PostgreSQL.");
+
+    AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+    var npgsqlConnection = NormalizePostgresConnectionString(configuredConnection);
+    builder.Services.AddDbContext<DormFixDbContext>(options => options.UseNpgsql(npgsqlConnection));
+}
 else
 {
-    if (string.IsNullOrWhiteSpace(sqlServerConnection))
+    if (string.IsNullOrWhiteSpace(configuredConnection))
         throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection in environment configuration.");
 
     // The resident workflows require explicit serializable transactions. Do not enable
     // the default SQL Server retry strategy here: it rejects user-managed transactions.
-    builder.Services.AddDbContext<DormFixDbContext>(options => options.UseSqlServer(sqlServerConnection));
+    builder.Services.AddDbContext<DormFixDbContext>(options => options.UseSqlServer(configuredConnection));
 }
 builder.Services.AddScoped<IDormFixDbContext>(services => services.GetRequiredService<DormFixDbContext>());
 
@@ -253,6 +274,11 @@ if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
                 logger.LogInformation("Creating the isolated Playwright SQLite schema.");
                 await context.Database.EnsureCreatedAsync();
             }
+            else if (usePostgresDatabase)
+            {
+                logger.LogInformation("Ensuring PostgreSQL database schema exists.");
+                await context.Database.EnsureCreatedAsync();
+            }
             else
             {
                 logger.LogInformation("Applying SQL Server migrations.");
@@ -266,8 +292,10 @@ if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
             }
             else
             {
+                var publishedTopologyPath = Path.Combine(AppContext.BaseDirectory, "Data", "Seed", "residency-topology.json");
+                var devTopologyPath = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "DormFix.Infrastructure", "Data", "Seed", "residency-topology.json"));
                 var topologyPath = builder.Configuration["Residency:TopologyPath"]
-                    ?? Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "DormFix.Infrastructure", "Data", "Seed", "residency-topology.json"));
+                    ?? (File.Exists(publishedTopologyPath) ? publishedTopologyPath : devTopologyPath);
                 await ResidencyTopologySeeder.SeedAsync(context, topologyPath, logger);
             }
         }
@@ -283,5 +311,46 @@ else
 }
 
 app.Run();
+
+static string NormalizePostgresConnectionString(string raw)
+{
+    var trimmed = raw.Trim();
+    if (!trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+        && !trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return trimmed;
+    }
+
+    var uri = new Uri(trimmed);
+    var userInfoParts = uri.UserInfo.Split(':', 2);
+    var username = userInfoParts.Length > 0 ? Uri.UnescapeDataString(userInfoParts[0]) : string.Empty;
+    var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
+
+    var csb = new Npgsql.NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = username,
+        Password = password,
+        SslMode = Npgsql.SslMode.Require
+    };
+
+    if (!string.IsNullOrWhiteSpace(uri.Query))
+    {
+        foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = pair.Split('=', 2);
+            var key = Uri.UnescapeDataString(kv[0]).Trim().ToLowerInvariant();
+            var val = kv.Length > 1 ? Uri.UnescapeDataString(kv[1]).Trim() : string.Empty;
+            if (key == "sslmode" && Enum.TryParse<Npgsql.SslMode>(val.Replace("-", ""), true, out var sslMode))
+                csb.SslMode = sslMode;
+            else if (key == "channel_binding" && Enum.TryParse<Npgsql.ChannelBinding>(val, true, out var cb))
+                csb.ChannelBinding = cb;
+        }
+    }
+
+    return csb.ConnectionString;
+}
 
 public partial class Program;
