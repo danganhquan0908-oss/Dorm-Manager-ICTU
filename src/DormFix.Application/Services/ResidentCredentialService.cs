@@ -13,7 +13,10 @@ public sealed class ResidentCredentialService(IPasswordHasher passwordHasher)
             .Replace('+', '-')
             .Replace('/', '_')
             .TrimEnd('=');
-        return new ResidentInitialCredential(temporaryPassword, passwordHasher.HashPassword(temporaryPassword));
+        var hash = passwordHasher is IFastTemporaryPasswordHasher fastHasher
+            ? fastHasher.HashTemporaryPassword(temporaryPassword)
+            : passwordHasher.HashPassword(temporaryPassword);
+        return new ResidentInitialCredential(temporaryPassword, hash);
     }
 }
 

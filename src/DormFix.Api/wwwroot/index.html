@@ -7149,7 +7149,7 @@
       async checkHealth(silent = false) {
         const startTime = performance.now();
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
 
         try {
           const response = await fetch(`${this.baseUrl}/api/health`, {
@@ -9319,8 +9319,9 @@
         { code: "A11", name: "Tòa A11", area: "North", totalRooms: 40, capacity: 160 }
       ];
 
+      const useLiveApi = DormFixApiClient.isLive || Boolean(DormFixApiClient.token);
       try {
-        if (DormFixApiClient.isLive) {
+        if (useLiveApi) {
           const res = await DormFixApiClient.getBuildings();
           if (res && Array.isArray(res.data) && res.data.length > 0) {
             state.residency.buildings = res.data;
@@ -9334,7 +9335,7 @@
         state.residency.buildings = defaultBuildings;
       }
 
-      if (DormFixApiClient.isLive) {
+      if (useLiveApi) {
         // Never seed synthetic mock residents when connected to the live database.
         state.residency.mockDirectory = [];
       } else {
@@ -9409,8 +9410,9 @@
         `;
       }
 
+      const useLiveApi = DormFixApiClient.isLive || Boolean(DormFixApiClient.token);
       try {
-        if (DormFixApiClient.isLive) {
+        if (useLiveApi) {
           const res = await DormFixApiClient.request(`/api/residents/buildings/${encodeURIComponent(bCode)}/rooms${query}`, { method: "GET" });
           state.residency.rooms = res.data || [];
         } else {
@@ -9418,7 +9420,7 @@
         }
       } catch (err) {
         console.warn("Failed to fetch rooms live:", err);
-        if (DormFixApiClient.isLive) {
+        if (useLiveApi) {
           state.residency.rooms = [];
           showToast(`Không tải được danh sách phòng thật của tòa ${bCode}: ${err.message}`, "error");
         } else {
@@ -10646,7 +10648,7 @@
 
     async function previewResidentImport() {
       if (!state.residentWorkbookFile) return showToast("Hãy chọn một tệp .xlsx trước.", "error");
-      if (!DormFixApiClient.isLive) {
+      if (!DormFixApiClient.isLive && !DormFixApiClient.token) {
         // Mock preview for demo mode
         state.residentImportPreview = {
           totalRows: 15,
@@ -10767,12 +10769,19 @@
         return;
       }
 
-      if (!DormFixApiClient.isLive) {
+      if (!DormFixApiClient.isLive && !DormFixApiClient.token) {
         showToast("Chế độ Demo: Đã import thành công danh sách sinh viên!", "success");
         clearSelectedImportFile();
         await loadResidentRoomMap();
         switchResidencyTab("topology");
         return;
+      }
+
+      const commitBtn = document.getElementById("residentImportCommit");
+      const originalBtnText = commitBtn ? commitBtn.textContent : "Xác nhận Import toàn bộ danh sách";
+      if (commitBtn) {
+        commitBtn.disabled = true;
+        commitBtn.textContent = "⏳ Đang lưu danh sách vào hệ thống...";
       }
 
       const form = new FormData();
@@ -10784,6 +10793,7 @@
         const emailNote = payload.credentialEmailsSent > 0 ? `; đã gửi ${payload.credentialEmailsSent} email` : "";
         showToast(`Đã import ${payload.createdRows} sinh viên mới, cập nhật ${payload.updatedRows} hồ sơ${emailNote}.`, payload.failedCredentialEmails?.length ? "error" : "success");
         clearSelectedImportFile();
+        await loadBuildingsList();
         await loadResidentRoomMap();
         switchResidencyTab("topology");
       } catch (error) {
@@ -10791,6 +10801,11 @@
         if (error.data?.data) {
           state.residentImportPreview = error.data.data;
           renderResidentImportPreview();
+        }
+      } finally {
+        if (commitBtn) {
+          commitBtn.textContent = originalBtnText;
+          commitBtn.disabled = !state.residentImportPreview?.canCommit;
         }
       }
     }

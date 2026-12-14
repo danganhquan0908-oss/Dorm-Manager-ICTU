@@ -15,3 +15,12 @@ public interface IPasswordHasher
     /// </summary>
     bool VerifyPassword(string password, string passwordHash);
 }
+
+/// <summary>
+/// Optional optimization for hashing high-entropy one-time temporary passwords
+/// during bulk imports (144-bit CSPRNG secrets that require mandatory change on first login).
+/// </summary>
+public interface IFastTemporaryPasswordHasher
+{
+    string HashTemporaryPassword(string password);
+}

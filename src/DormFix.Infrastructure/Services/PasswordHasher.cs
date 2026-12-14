@@ -7,14 +7,19 @@ namespace DormFix.Infrastructure.Services;
 /// Implements secure password hashing and verification using PBKDF2 (HMACSHA256).
 /// Format: {base64Salt}:{iterations}:{base64Hash}
 /// </summary>
-public class PasswordHasher : IPasswordHasher
+public class PasswordHasher : IPasswordHasher, IFastTemporaryPasswordHasher
 {
     private const int SaltSize = 16; // 128 bit
     private const int KeySize = 32;  // 256 bit
     private const int Iterations = 100_000;
+    private const int TemporaryIterations = 5_000;
     private static readonly HashAlgorithmName Algorithm = HashAlgorithmName.SHA256;
 
-    public string HashPassword(string password)
+    public string HashPassword(string password) => HashWithIterations(password, Iterations);
+
+    public string HashTemporaryPassword(string password) => HashWithIterations(password, TemporaryIterations);
+
+    private static string HashWithIterations(string password, int iterations)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
 
@@ -22,11 +27,11 @@ public class PasswordHasher : IPasswordHasher
         byte[] hash = Rfc2898DeriveBytes.Pbkdf2(
             password,
             salt,
-            Iterations,
+            iterations,
             Algorithm,
             KeySize);
 
-        return $"{Convert.ToBase64String(salt)}:{Iterations}:{Convert.ToBase64String(hash)}";
+        return $"{Convert.ToBase64String(salt)}:{iterations}:{Convert.ToBase64String(hash)}";
     }
 
     public bool VerifyPassword(string password, string passwordHash)
