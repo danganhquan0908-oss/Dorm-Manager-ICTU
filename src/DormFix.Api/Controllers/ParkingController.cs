@@ -95,19 +95,24 @@ public sealed class ParkingController(
             return StatusCode(StatusCodes.Status201Created,
                 ApiResponse<VehicleChangeRequestDto>.Ok(created, "Đã gửi yêu cầu đăng ký xe chờ Nhân viên Nhà xe phê duyệt."));
         }
+        catch (CloudinaryUploadException ex)
+        {
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ApiResponse.Fail(ex.Message));
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidDataException)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return BadRequest(ApiResponse.Fail(ex.Message));
         }
         catch (KeyNotFoundException ex)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return NotFound(ApiResponse.Fail(ex.Message));
         }
         catch (InvalidOperationException ex)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return Conflict(ApiResponse.Fail(ex.Message));
         }
     }
@@ -159,24 +164,29 @@ public sealed class ParkingController(
             return StatusCode(StatusCodes.Status201Created,
                 ApiResponse<VehicleChangeRequestDto>.Ok(created, "Đã gửi yêu cầu đổi biển số xe chờ Nhà xe phê duyệt."));
         }
+        catch (CloudinaryUploadException ex)
+        {
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ApiResponse.Fail(ex.Message));
+        }
         catch (UnauthorizedAccessException)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return Forbid();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidDataException)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return BadRequest(ApiResponse.Fail(ex.Message));
         }
         catch (KeyNotFoundException ex)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return NotFound(ApiResponse.Fail(ex.Message));
         }
         catch (InvalidOperationException ex)
         {
-            if (stored is not null) _evidenceStorage.Delete(stored.StorageKey);
+            if (stored is not null) await _evidenceStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return Conflict(ApiResponse.Fail(ex.Message));
         }
     }
@@ -199,7 +209,7 @@ public sealed class ParkingController(
             if (meta is null)
                 return NotFound(ApiResponse.Fail("Không tìm thấy ảnh giấy tờ xe."));
 
-            var stream = _evidenceStorage.OpenRead(meta.Value.StorageKey);
+            var stream = await _evidenceStorage.OpenReadAsync(meta.Value.StorageKey, cancellationToken);
             if (stream is null)
                 return NotFound(ApiResponse.Fail("Tệp ảnh giấy tờ xe không còn trên hệ thống lưu trữ."));
 

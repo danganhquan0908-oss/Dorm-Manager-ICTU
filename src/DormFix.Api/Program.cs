@@ -104,6 +104,10 @@ builder.Services.AddHttpClient(PrivateNoticeTranslationProvider.HttpClientName, 
 {
     client.Timeout = TimeSpan.FromSeconds(10);
 });
+builder.Services.AddHttpClient(CloudinaryMediaStorage.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
 builder.Services.Configure<MicrosoftAuthOptions>(builder.Configuration.GetSection(MicrosoftAuthOptions.SectionName));
 builder.Services.AddSingleton<IMicrosoftSsoService, MicrosoftSsoService>();
 builder.Services.AddScoped<StudentAccountSynchronizer>();
@@ -144,6 +148,7 @@ builder.Services.AddScoped<IAutoTriageEngine, AutoTriageEngine>();
 builder.Services.AddSignalR(options => options.EnableDetailedErrors = builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<WardenConnectionRegistry>();
 builder.Services.AddScoped<INotificationDispatcher, SignalRNotificationDispatcher>();
+builder.Services.AddSingleton<CloudinaryMediaStorage>();
 builder.Services.AddSingleton<IncidentAttachmentStorage>();
 builder.Services.AddSingleton<ParkingEvidenceStorage>();
 builder.Services.AddHostedService<IncidentAutoCloseWorker>();

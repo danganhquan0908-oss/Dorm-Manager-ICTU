@@ -373,8 +373,13 @@ public class IncidentsController : ControllerBase
         }
         catch (InvalidDataException exception)
         {
-            foreach (var stored in storedFiles) _attachmentStorage.Delete(stored.StorageKey);
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return BadRequest(ApiResponse.Fail(exception.Message));
+        }
+        catch (CloudinaryUploadException exception)
+        {
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ApiResponse.Fail(exception.Message));
         }
 
         var privateAttachments = storedFiles.Select(stored => new ReportAttachment
@@ -392,22 +397,22 @@ public class IncidentsController : ControllerBase
         }
         catch (DuplicateIncidentException exception)
         {
-            foreach (var stored in storedFiles) _attachmentStorage.Delete(stored.StorageKey);
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return Conflict(ApiResponse.Fail(exception.Message));
         }
         catch (KeyNotFoundException exception)
         {
-            foreach (var stored in storedFiles) _attachmentStorage.Delete(stored.StorageKey);
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return BadRequest(ApiResponse.Fail(exception.Message));
         }
         catch (InvalidOperationException exception)
         {
-            foreach (var stored in storedFiles) _attachmentStorage.Delete(stored.StorageKey);
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             return Conflict(ApiResponse.Fail(exception.Message));
         }
         catch
         {
-            foreach (var stored in storedFiles) _attachmentStorage.Delete(stored.StorageKey);
+            foreach (var stored in storedFiles) await _attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
             throw;
         }
 
@@ -428,10 +433,10 @@ public class IncidentsController : ControllerBase
             .FirstOrDefaultAsync(item => item.Id == attachmentId && item.ReportId == id, cancellationToken);
         if (attachment?.IncidentReport is null) return NotFound(ApiResponse.Fail("Không tìm thấy ảnh đính kèm."));
         if (!await CanViewIncidentAsync(attachment.IncidentReport, cancellationToken)) return Forbid();
-        FileStream? stream;
+        Stream? stream;
         try
         {
-            stream = _attachmentStorage.OpenRead(attachment.StorageKey);
+            stream = await _attachmentStorage.OpenReadAsync(attachment.StorageKey, cancellationToken);
         }
         catch (InvalidDataException)
         {

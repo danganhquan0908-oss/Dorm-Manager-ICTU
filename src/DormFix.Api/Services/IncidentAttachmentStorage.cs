@@ -10,9 +10,14 @@ public sealed class IncidentAttachmentStorage
     public const long MaximumFileBytes = 5 * 1024 * 1024;
     private static readonly Regex StorageKeyPattern = new("^[0-9]{4}/[0-9]{2}/[0-9]{2}/[a-f0-9]{32}\\.(jpg|png|webp)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private readonly string _root;
+    private readonly CloudinaryMediaStorage? _cloudinary;
 
-    public IncidentAttachmentStorage(IWebHostEnvironment environment, IConfiguration configuration)
+    public IncidentAttachmentStorage(
+        IWebHostEnvironment environment,
+        IConfiguration configuration,
+        CloudinaryMediaStorage? cloudinary = null)
     {
+        _cloudinary = cloudinary;
         var configuredPath = configuration["Storage:IncidentAttachmentsPath"];
         _root = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredPath)
             ? Path.Combine(environment.ContentRootPath, "App_Data", "incident-attachments")
@@ -31,11 +36,17 @@ public sealed class IncidentAttachmentStorage
         if (mediaType is null)
             throw new InvalidDataException("Ảnh chỉ chấp nhận định dạng JPEG, PNG hoặc WebP hợp lệ.");
 
+        input.Position = 0;
+        if (_cloudinary?.IsConfigured == true)
+        {
+            var cloudinaryKey = await _cloudinary.UploadAsync(input, mediaType, "incidents", extension!, cancellationToken);
+            return new StoredIncidentAttachment(cloudinaryKey, mediaType, file.Length);
+        }
+
         var date = DateTime.UtcNow;
         var relativeKey = $"{date:yyyy/MM/dd}/{Guid.NewGuid():N}.{extension}";
         var fullPath = ResolvePath(relativeKey);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        input.Position = 0;
         await using (var output = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
         {
             await input.CopyToAsync(output, cancellationToken);
@@ -50,10 +61,42 @@ public sealed class IncidentAttachmentStorage
         return File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan) : null;
     }
 
+    public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default)
+    {
+        if (CloudinaryMediaStorage.IsCloudinaryKey(storageKey))
+        {
+            return _cloudinary is null
+                ? Task.FromResult<Stream?>(null)
+                : _cloudinary.OpenReadAsync(storageKey, cancellationToken);
+        }
+
+        return Task.FromResult<Stream?>(OpenRead(storageKey));
+    }
+
     public void Delete(string storageKey)
     {
+        if (CloudinaryMediaStorage.IsCloudinaryKey(storageKey))
+        {
+            if (_cloudinary is not null)
+                _ = _cloudinary.DeleteAsync(storageKey, CancellationToken.None);
+            return;
+        }
+
         var path = ResolvePath(storageKey);
         if (File.Exists(path)) File.Delete(path);
+    }
+
+    public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
+    {
+        if (CloudinaryMediaStorage.IsCloudinaryKey(storageKey))
+        {
+            return _cloudinary is null
+                ? Task.CompletedTask
+                : _cloudinary.DeleteAsync(storageKey, cancellationToken);
+        }
+
+        Delete(storageKey);
+        return Task.CompletedTask;
     }
 
     private string ResolvePath(string storageKey)
