@@ -12,15 +12,19 @@ public sealed class CloudinaryUploadException(string message, Exception? innerEx
     : Exception(message, innerException);
 
 /// <summary>
-/// Persists private images to Cloudinary using signed REST API calls (authenticated delivery type)
-/// so uploads survive ephemeral container restarts on hosts like Render Free.
+/// Persists private images and short incident videos to Cloudinary using signed REST API calls
+/// (authenticated delivery type) so uploads survive ephemeral container restarts on hosts like Render Free.
 /// </summary>
 public sealed class CloudinaryMediaStorage
 {
     public const string HttpClientName = "CloudinaryMedia";
     public const string KeyPrefix = "cld:";
-    private static readonly Regex CloudinaryKeyPattern = new(
+    public const string VideoKeyPrefix = "cld:video:";
+    private static readonly Regex CloudinaryImageKeyPattern = new(
         @"^cld:v(?<version>[0-9]+)/(?<publicId>[A-Za-z0-9/_-]+)\.(?<format>jpg|jpeg|png|webp)$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex CloudinaryVideoKeyPattern = new(
+        @"^cld:video:v(?<version>[0-9]+)/(?<publicId>[A-Za-z0-9/_-]+)\.(?<format>mp4|mov|webm)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -102,7 +106,7 @@ public sealed class CloudinaryMediaStorage
     }
 
     public async Task<string> UploadAsync(
-        Stream imageStream,
+        Stream mediaStream,
         string mediaType,
         string subFolder,
         string extension,
@@ -110,6 +114,8 @@ public sealed class CloudinaryMediaStorage
     {
         EnsureConfigured();
 
+        var isVideo = mediaType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+        var resourceType = isVideo ? "video" : "image";
         var safeSubFolder = Regex.Replace(subFolder.Trim().Trim('/'), @"[^A-Za-z0-9/_-]", string.Empty);
         var folder = string.IsNullOrWhiteSpace(safeSubFolder) ? _baseFolder : $"{_baseFolder}/{safeSubFolder}";
         var date = DateTime.UtcNow;
@@ -126,7 +132,7 @@ public sealed class CloudinaryMediaStorage
         var signature = ComputeApiSignature(signedParams, _apiSecret);
 
         using var form = new MultipartFormDataContent();
-        var fileContent = new StreamContent(imageStream);
+        var fileContent = new StreamContent(mediaStream);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
         form.Add(fileContent, "file", $"upload.{extension}");
         form.Add(new StringContent(_apiKey), "api_key");
@@ -136,7 +142,7 @@ public sealed class CloudinaryMediaStorage
         form.Add(new StringContent("authenticated"), "type");
         form.Add(new StringContent(signature), "signature");
 
-        var uploadUri = $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(_cloudName)}/image/upload";
+        var uploadUri = $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(_cloudName)}/{resourceType}/upload";
         var client = _httpClientFactory.CreateClient(HttpClientName);
 
         HttpResponseMessage response;
@@ -146,8 +152,8 @@ public sealed class CloudinaryMediaStorage
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _logger?.LogError(ex, "Cloudinary upload request failed for folder {Folder}.", folder);
-            throw new CloudinaryUploadException("Không thể kết nối dịch vụ lưu trữ ảnh. Vui lòng thử lại sau.", ex);
+            _logger?.LogError(ex, "Cloudinary {ResourceType} upload request failed for folder {Folder}.", resourceType, folder);
+            throw new CloudinaryUploadException("Không thể kết nối dịch vụ lưu trữ tệp đính kèm. Vui lòng thử lại sau.", ex);
         }
 
         using (response)
@@ -155,8 +161,8 @@ public sealed class CloudinaryMediaStorage
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                _logger?.LogError("Cloudinary upload failed with HTTP {StatusCode}: {Body}", (int)response.StatusCode, body);
-                throw new CloudinaryUploadException("Tải ảnh lên dịch vụ lưu trữ thất bại. Vui lòng kiểm tra cấu hình Cloudinary hoặc thử lại sau.");
+                _logger?.LogError("Cloudinary {ResourceType} upload failed with HTTP {StatusCode}: {Body}", resourceType, (int)response.StatusCode, body);
+                throw new CloudinaryUploadException("Tải tệp lên dịch vụ lưu trữ thất bại. Vui lòng kiểm tra cấu hình Cloudinary hoặc thử lại sau.");
             }
 
             try
@@ -172,11 +178,12 @@ public sealed class CloudinaryMediaStorage
                     : 1L;
 
                 if (string.IsNullOrWhiteSpace(returnedPublicId))
-                    throw new CloudinaryUploadException("Dịch vụ lưu trữ không trả về mã ảnh hợp lệ.");
+                    throw new CloudinaryUploadException("Dịch vụ lưu trữ không trả về mã tệp hợp lệ.");
 
-                var storageKey = $"{KeyPrefix}v{version}/{returnedPublicId}.{returnedFormat}";
-                if (!CloudinaryKeyPattern.IsMatch(storageKey))
-                    throw new CloudinaryUploadException("Mã ảnh trả về từ Cloudinary không hợp lệ.");
+                var prefix = isVideo ? VideoKeyPrefix : KeyPrefix;
+                var storageKey = $"{prefix}v{version}/{returnedPublicId}.{returnedFormat}";
+                if (!TryParseStorageKey(storageKey, out _, out _, out _, out _))
+                    throw new CloudinaryUploadException("Mã tệp trả về từ Cloudinary không hợp lệ.");
 
                 return storageKey;
             }
@@ -187,21 +194,21 @@ public sealed class CloudinaryMediaStorage
             catch (Exception ex)
             {
                 _logger?.LogError(ex, "Failed to parse Cloudinary upload JSON response.");
-                throw new CloudinaryUploadException("Không thể đọc phản hồi từ dịch vụ lưu trữ ảnh.", ex);
+                throw new CloudinaryUploadException("Không thể đọc phản hồi từ dịch vụ lưu trữ tệp đính kèm.", ex);
             }
         }
     }
 
     public async Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken)
     {
-        if (!TryParseStorageKey(storageKey, out var version, out var publicId, out var format))
-            throw new InvalidDataException("Mã lưu trữ ảnh Cloudinary không hợp lệ.");
+        if (!TryParseStorageKey(storageKey, out var resourceType, out var version, out var publicId, out var format))
+            throw new InvalidDataException("Mã lưu trữ tệp Cloudinary không hợp lệ.");
 
         if (!IsConfigured)
             return null;
 
         var client = _httpClientFactory.CreateClient(HttpClientName);
-        var deliveryUrl = BuildSignedAuthenticatedDeliveryUrl(_cloudName, _apiSecret, version, publicId, format);
+        var deliveryUrl = BuildSignedAuthenticatedDeliveryUrl(_cloudName, _apiSecret, version, publicId, format, resourceType);
         var deliveryResponse = await SendGetAsync(client, deliveryUrl, cancellationToken);
         if (deliveryResponse is not null && deliveryResponse.IsSuccessStatusCode)
         {
@@ -215,7 +222,7 @@ public sealed class CloudinaryMediaStorage
         // Fallback to Cloudinary's signed private download API if CDN delivery signature differs or is blocked.
         if (deliveryStatus is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {
-            var downloadUrl = BuildSignedPrivateDownloadUrl(_cloudName, _apiKey, _apiSecret, publicId, format);
+            var downloadUrl = BuildSignedPrivateDownloadUrl(_cloudName, _apiKey, _apiSecret, publicId, format, resourceType: resourceType);
             var downloadResponse = await SendGetAsync(client, downloadUrl, cancellationToken);
             if (downloadResponse is not null && downloadResponse.IsSuccessStatusCode)
             {
@@ -230,7 +237,7 @@ public sealed class CloudinaryMediaStorage
 
     public async Task DeleteAsync(string storageKey, CancellationToken cancellationToken)
     {
-        if (!IsConfigured || !TryParseStorageKey(storageKey, out _, out var publicId, out _))
+        if (!IsConfigured || !TryParseStorageKey(storageKey, out var resourceType, out _, out var publicId, out _))
             return;
 
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
@@ -251,37 +258,71 @@ public sealed class CloudinaryMediaStorage
             ["signature"] = signature
         });
 
-        var destroyUri = $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(_cloudName)}/image/destroy";
+        var destroyUri = $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(_cloudName)}/{resourceType}/destroy";
         try
         {
             var client = _httpClientFactory.CreateClient(HttpClientName);
             using var response = await client.PostAsync(destroyUri, content, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                _logger?.LogWarning("Cloudinary destroy returned HTTP {StatusCode} for {PublicId}.", (int)response.StatusCode, publicId);
+                _logger?.LogWarning("Cloudinary {ResourceType} destroy returned HTTP {StatusCode} for {PublicId}.", resourceType, (int)response.StatusCode, publicId);
             }
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Cloudinary destroy failed for {PublicId}.", publicId);
+            _logger?.LogWarning(ex, "Cloudinary {ResourceType} destroy failed for {PublicId}.", resourceType, publicId);
         }
     }
 
-    public static bool TryParseStorageKey(string storageKey, out long version, out string publicId, out string format)
+    public static bool TryParseStorageKey(string storageKey, out long version, out string publicId, out string format) =>
+        TryParseStorageKey(storageKey, out _, out version, out publicId, out format);
+
+    public static bool TryParseStorageKey(
+        string storageKey,
+        out string resourceType,
+        out long version,
+        out string publicId,
+        out string format)
     {
+        resourceType = string.Empty;
         version = 0;
         publicId = string.Empty;
         format = string.Empty;
         if (string.IsNullOrWhiteSpace(storageKey)) return false;
 
-        var match = CloudinaryKeyPattern.Match(storageKey.Trim());
-        if (!match.Success) return false;
-        if (!long.TryParse(match.Groups["version"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out version))
+        var trimmed = storageKey.Trim();
+        Match match;
+        if (trimmed.StartsWith(VideoKeyPrefix, StringComparison.Ordinal))
+        {
+            match = CloudinaryVideoKeyPattern.Match(trimmed);
+            resourceType = "video";
+        }
+        else
+        {
+            match = CloudinaryImageKeyPattern.Match(trimmed);
+            resourceType = "image";
+        }
+
+        if (!match.Success)
+        {
+            resourceType = string.Empty;
             return false;
+        }
+        if (!long.TryParse(match.Groups["version"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out version))
+        {
+            resourceType = string.Empty;
+            return false;
+        }
 
         publicId = match.Groups["publicId"].Value;
         format = match.Groups["format"].Value;
-        return !publicId.Contains("..", StringComparison.Ordinal);
+        if (publicId.Contains("..", StringComparison.Ordinal))
+        {
+            resourceType = string.Empty;
+            return false;
+        }
+
+        return true;
     }
 
     public static string ComputeApiSignature(SortedDictionary<string, string> parameters, string apiSecret)
@@ -305,11 +346,13 @@ public sealed class CloudinaryMediaStorage
         string apiSecret,
         long version,
         string publicId,
-        string format)
+        string format,
+        string resourceType = "image")
     {
+        var normalizedType = string.Equals(resourceType, "video", StringComparison.OrdinalIgnoreCase) ? "video" : "image";
         var assetPath = $"{publicId}.{format}";
         var sig8 = ComputeDeliverySignature(assetPath, apiSecret);
-        return $"https://res.cloudinary.com/{Uri.EscapeDataString(cloudName)}/image/authenticated/s--{sig8}--/v{version}/{assetPath}";
+        return $"https://res.cloudinary.com/{Uri.EscapeDataString(cloudName)}/{normalizedType}/authenticated/s--{sig8}--/v{version}/{assetPath}";
     }
 
     public static string BuildSignedPrivateDownloadUrl(
@@ -318,8 +361,10 @@ public sealed class CloudinaryMediaStorage
         string apiSecret,
         string publicId,
         string format,
-        long? unixTimestamp = null)
+        long? unixTimestamp = null,
+        string resourceType = "image")
     {
+        var normalizedType = string.Equals(resourceType, "video", StringComparison.OrdinalIgnoreCase) ? "video" : "image";
         var timestamp = (unixTimestamp ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture);
         var signedParams = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
@@ -329,7 +374,7 @@ public sealed class CloudinaryMediaStorage
             ["type"] = "authenticated"
         };
         var signature = ComputeApiSignature(signedParams, apiSecret);
-        return $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(cloudName)}/image/download"
+        return $"https://api.cloudinary.com/v1_1/{Uri.EscapeDataString(cloudName)}/{normalizedType}/download"
             + $"?api_key={Uri.EscapeDataString(apiKey)}"
             + $"&format={Uri.EscapeDataString(format)}"
             + $"&public_id={Uri.EscapeDataString(publicId)}"

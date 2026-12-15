@@ -765,6 +765,24 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      background: #0F172A;
+    }
+    .photo-slot-video-badge {
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      bottom: 4px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #F8FAFC;
+      font-size: 9px;
+      font-weight: 700;
+      text-align: center;
+      padding: 2px 4px;
+      border-radius: 5px;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .photo-del-btn {
@@ -2099,6 +2117,50 @@
     .drawer-photo-btn:hover .drawer-photo-img {
       transform: scale(1.05);
     }
+    .drawer-video-tile {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(145deg, #0F172A 0%, #1E293B 100%);
+      color: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px;
+      text-align: center;
+      transition: background 0.15s ease;
+    }
+    .drawer-photo-btn:hover .drawer-video-tile {
+      background: linear-gradient(145deg, #1E293B 0%, #334155 100%);
+    }
+    .drawer-video-play {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.92);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      padding-left: 2px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+    }
+    .drawer-photo-slot.compact .drawer-video-play {
+      width: 26px;
+      height: 26px;
+      font-size: 11px;
+    }
+    .drawer-video-meta {
+      font-size: 10px;
+      font-weight: 700;
+      color: #E2E8F0;
+      line-height: 1.2;
+    }
+    .drawer-photo-slot.compact .drawer-video-meta {
+      font-size: 9px;
+    }
     .drawer-photo-zoom-hint {
       position: absolute;
       right: 6px;
@@ -2210,6 +2272,22 @@
       object-fit: contain;
       border-radius: 8px;
       display: block;
+    }
+    .photo-lightbox-video {
+      max-width: min(86vw, 920px);
+      max-height: 74vh;
+      width: auto;
+      border-radius: 8px;
+      background: #000000;
+      display: none;
+      outline: none;
+    }
+    .photo-lightbox-loading {
+      color: #E2E8F0;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 20px 16px;
+      text-align: center;
     }
     .photo-lightbox-close,
     .photo-lightbox-nav {
@@ -4916,16 +4994,16 @@
 
             <!-- RIGHT COLUMN: TIME SLOT, PHOTOS & SUBMISSION -->
             <div class="report-col-side">
-              <!-- PHOTO ATTACHMENT PICKER (MAX 3 STRICTLY ENFORCED) -->
+              <!-- MEDIA ATTACHMENT PICKER (MAX 3 FILES, MAX 1 SHORT VIDEO) -->
           <div class="section-label">
-            <span>Ảnh chụp thực tế</span>
-            <span style="font-size: 12px; color: var(--df-cobalt); font-weight: 700;" class="df-num" id="photoCountLabel">Đã chọn: 0 / 3 ảnh</span>
+            <span>Ảnh / Video thực tế</span>
+            <span style="font-size: 12px; color: var(--df-cobalt); font-weight: 700;" class="df-num" id="photoCountLabel">Đã chọn: 0 / 3 tệp</span>
           </div>
 
           <div class="photo-row" id="photoSlotsContainer"></div>
-          <input type="file" id="incidentPhotoInput" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="handleIncidentPhotoSelection(event)">
+          <input type="file" id="incidentPhotoInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" multiple hidden onchange="handleIncidentPhotoSelection(event)">
           <p class="photo-info-text" style="color:var(--df-ink-3);">
-            Tối đa 3 ảnh JPEG, PNG hoặc WebP; tối đa 5 MB mỗi ảnh và 10 MB tổng.
+            Tối đa 3 tệp: ảnh JPEG/PNG/WebP (≤ 5 MB/ảnh) và tối đa 1 video ngắn MP4/MOV/WebM (≤ 15 MB, ≤ 20 giây); tổng ≤ 25 MB.
           </p>
 
           <!-- TAP 2: PREFERRED TIME SLOT -->
@@ -5579,7 +5657,7 @@
                   <div class="df-desc-quote-box" id="drawerDesc">—</div>
 
                   <div style="margin-top: 14px;">
-                    <div style="font-size: 13px; font-weight: 700; color: var(--df-ink-2); margin-bottom: 8px;">📷 Ảnh chụp hiện trường (nhấn vào ảnh để phóng to):</div>
+                    <div style="font-size: 13px; font-weight: 700; color: var(--df-ink-2); margin-bottom: 8px;">📎 Ảnh / Video hiện trường (nhấn để xem hoặc phát):</div>
                     <div class="drawer-photos-grid" id="drawerPhotosContainer"></div>
                   </div>
                 </div>
@@ -7082,7 +7160,9 @@
         </div>
       </div>
       <div class="photo-lightbox-stage">
+        <div id="photoLightboxLoading" class="photo-lightbox-loading" style="display: none;">Đang tải tệp đính kèm...</div>
         <img id="photoLightboxImg" class="photo-lightbox-img" alt="Ảnh chụp hiện trường phóng to">
+        <video id="photoLightboxVideo" class="photo-lightbox-video" controls playsinline preload="metadata"></video>
       </div>
     </div>
   </div>
@@ -7243,6 +7323,21 @@
         fixedAtIso: dto.fixedAt || null,
         acceptedAtIso: dto.acceptedAt || null,
         closedAtIso: dto.closedAt || null,
+        attachments: Array.isArray(dto.attachments)
+          ? dto.attachments
+              .map(function (a) {
+                if (!a) return null;
+                const fileUrl = a.fileUrl || a.FileUrl || "";
+                if (!/^\/api\/incidents\/\d+\/attachments\/\d+$/.test(fileUrl)) return null;
+                return {
+                  id: a.id ?? a.Id ?? null,
+                  fileUrl: fileUrl,
+                  mediaType: String(a.mediaType || a.MediaType || "image/jpeg"),
+                  fileSize: Number(a.fileSize ?? a.FileSize ?? 0) || 0
+                };
+              })
+              .filter(Boolean)
+          : [],
         photos: Array.isArray(dto.attachments)
           ? dto.attachments
               .map(function (a) { return a && (a.fileUrl || a.FileUrl || ""); })
@@ -7299,6 +7394,7 @@
       microsoftSsoConfig: { enabled: false, studentEmailDomain: "ms.ictu.edu.vn" },
       attachmentCacheToken: null,
       attachmentObjectUrls: new Map(),
+      attachmentMediaTypes: new Map(),
       attachmentPendingFetches: new Map(),
 
       async init() {
@@ -7537,6 +7633,9 @@
           });
           this.attachmentObjectUrls.clear();
         }
+        if (this.attachmentMediaTypes) {
+          this.attachmentMediaTypes.clear();
+        }
         if (this.attachmentPendingFetches) {
           this.attachmentPendingFetches.clear();
         }
@@ -7548,12 +7647,17 @@
         return this.attachmentObjectUrls.get(fileUrl) || null;
       },
 
+      getCachedAttachmentMediaType(fileUrl) {
+        if (!this.token || this.attachmentCacheToken !== this.token) return null;
+        return this.attachmentMediaTypes ? (this.attachmentMediaTypes.get(fileUrl) || null) : null;
+      },
+
       async getAttachmentObjectUrl(fileUrl) {
         if (!this.isValidAttachmentUrl(fileUrl)) {
-          throw new Error("Đường dẫn ảnh đính kèm không hợp lệ.");
+          throw new Error("Đường dẫn tệp đính kèm không hợp lệ.");
         }
         if (!this.token) {
-          throw new Error("Cần đăng nhập để xem ảnh đính kèm.");
+          throw new Error("Cần đăng nhập để xem tệp đính kèm.");
         }
         const requestToken = this.token;
         if (this.attachmentCacheToken !== requestToken) {
@@ -7573,17 +7677,19 @@
             method: "GET",
             headers: this.getTunnelHeaders({
               "Authorization": `Bearer ${requestToken}`,
-              "Accept": "image/*"
+              "Accept": "image/*,video/*"
             })
           });
           if (!res.ok) {
-            const error = new Error(`Không thể tải ảnh (HTTP ${res.status})`);
+            const error = new Error(`Không thể tải tệp đính kèm (HTTP ${res.status})`);
             error.status = res.status;
             throw error;
           }
+          const headerType = String(res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
           const blob = await res.blob();
-          if (!blob || !String(blob.type || "").startsWith("image/")) {
-            throw new Error("Tệp phản hồi không phải định dạng ảnh hợp lệ.");
+          const effectiveType = String(blob && blob.type ? blob.type : headerType).toLowerCase();
+          if (!blob || (!effectiveType.startsWith("image/") && !effectiveType.startsWith("video/"))) {
+            throw new Error("Tệp phản hồi không phải định dạng ảnh hoặc video hợp lệ.");
           }
           const objectUrl = URL.createObjectURL(blob);
           if (this.token !== requestToken || this.attachmentCacheToken !== requestToken) {
@@ -7591,6 +7697,9 @@
             throw new Error("Phiên đăng nhập đã thay đổi.");
           }
           this.attachmentObjectUrls.set(fileUrl, objectUrl);
+          if (this.attachmentMediaTypes) {
+            this.attachmentMediaTypes.set(fileUrl, effectiveType);
+          }
           return objectUrl;
         })();
 
@@ -11082,21 +11191,105 @@
       if (picker) picker.click();
     }
 
-    function handleIncidentPhotoSelection(event) {
+    const INCIDENT_ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+    const INCIDENT_ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+    const INCIDENT_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    const INCIDENT_MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+    const INCIDENT_MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+    const INCIDENT_MAX_VIDEO_SECONDS = 20;
+
+    function isIncidentVideoFile(file) {
+      if (!file) return false;
+      const mime = String(file.type || "").toLowerCase();
+      if (INCIDENT_ALLOWED_VIDEO_TYPES.has(mime)) return true;
+      if (!mime || mime === "application/octet-stream") {
+        return /\.(mp4|mov|webm)$/i.test(String(file.name || ""));
+      }
+      return false;
+    }
+
+    function isIncidentImageFile(file) {
+      if (!file) return false;
+      const mime = String(file.type || "").toLowerCase();
+      if (INCIDENT_ALLOWED_IMAGE_TYPES.has(mime)) return true;
+      if (!mime || mime === "application/octet-stream") {
+        return /\.(jpe?g|png|webp)$/i.test(String(file.name || ""));
+      }
+      return false;
+    }
+
+    function formatAttachmentSize(bytes) {
+      const n = Number(bytes || 0);
+      if (!Number.isFinite(n) || n <= 0) return "";
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      return `${Math.max(1, Math.round(n / 1024))} KB`;
+    }
+
+    function readVideoDurationSeconds(file) {
+      return new Promise(resolve => {
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try { URL.revokeObjectURL(tempUrl); } catch (_) {}
+          resolve(val);
+        };
+        const tempUrl = URL.createObjectURL(file);
+        const video = document.createElement("video");
+        video.preload = "metadata";
+        video.muted = true;
+        const timer = setTimeout(() => finish(null), 4000);
+        video.onloadedmetadata = () => {
+          const d = Number(video.duration);
+          finish(Number.isFinite(d) && d > 0 ? d : null);
+        };
+        video.onerror = () => finish(null);
+        video.src = tempUrl;
+      });
+    }
+
+    async function handleIncidentPhotoSelection(event) {
       const selected = Array.from(event.target.files || []);
       event.target.value = "";
-      const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
       for (const file of selected) {
         if (state.uploadedFiles.length >= 3) {
-          showToast("Mỗi phiếu cho phép tối đa 3 ảnh.", "error");
+          showToast("Mỗi phiếu cho phép tối đa 3 tệp (ảnh/video).", "error");
           break;
         }
-        if (!allowed.has(file.type) || file.size <= 0 || file.size > 5 * 1024 * 1024) {
-          showToast(`${file.name}: chỉ nhận JPEG, PNG hoặc WebP tối đa 5 MB.`, "error");
+        const isVideo = isIncidentVideoFile(file);
+        const isImage = !isVideo && isIncidentImageFile(file);
+        if (!isVideo && !isImage) {
+          showToast(`${file.name}: chỉ nhận ảnh (JPEG, PNG, WebP) hoặc video ngắn (MP4, MOV, WebM).`, "error");
           continue;
         }
-        if (state.uploadedFiles.reduce((sum, item) => sum + item.size, 0) + file.size > 10 * 1024 * 1024) {
-          showToast("Tổng dung lượng ảnh vượt quá 10 MB.", "error");
+        if (file.size <= 0) {
+          showToast(`${file.name}: tệp rỗng không hợp lệ.`, "error");
+          continue;
+        }
+        if (isImage && file.size > INCIDENT_MAX_IMAGE_BYTES) {
+          showToast(`${file.name}: mỗi ảnh tối đa 5 MB.`, "error");
+          continue;
+        }
+        if (isVideo) {
+          const existingVideos = state.uploadedFiles.filter(isIncidentVideoFile).length;
+          if (existingVideos >= 1) {
+            showToast("Mỗi phiếu chỉ cho phép đính kèm tối đa 1 video ngắn.", "error");
+            continue;
+          }
+          if (file.size > INCIDENT_MAX_VIDEO_BYTES) {
+            showToast(`${file.name}: video tối đa 15 MB (khuyến nghị quay ngắn ≤ 20 giây).`, "error");
+            continue;
+          }
+          const duration = await readVideoDurationSeconds(file);
+          if (duration !== null && duration > INCIDENT_MAX_VIDEO_SECONDS + 0.5) {
+            showToast(`${file.name}: video dài ${Math.round(duration)} giây — vui lòng chọn video ngắn tối đa ${INCIDENT_MAX_VIDEO_SECONDS} giây.`, "error");
+            continue;
+          }
+        }
+        const totalSize = state.uploadedFiles.reduce((sum, item) => sum + item.size, 0) + file.size;
+        if (totalSize > INCIDENT_MAX_TOTAL_BYTES) {
+          showToast("Tổng dung lượng tệp đính kèm vượt quá 25 MB.", "error");
           break;
         }
         state.uploadedFiles.push(file);
@@ -11115,7 +11308,15 @@
       const container = document.getElementById("photoSlotsContainer");
       const label = document.getElementById("photoCountLabel");
       if (!container || !label) return;
-      label.textContent = `Đã chọn: ${state.uploadedFiles.length} / 3 ảnh`;
+      const videoCount = state.uploadedFiles.filter(isIncidentVideoFile).length;
+      const imageCount = state.uploadedFiles.length - videoCount;
+      if (videoCount > 0 && imageCount > 0) {
+        label.textContent = `Đã chọn: ${imageCount} ảnh, ${videoCount} video (${state.uploadedFiles.length}/3)`;
+      } else if (videoCount > 0) {
+        label.textContent = `Đã chọn: ${videoCount} video (${state.uploadedFiles.length}/3)`;
+      } else {
+        label.textContent = `Đã chọn: ${state.uploadedFiles.length} / 3 tệp`;
+      }
       (state.photoPreviewUrls || []).forEach(URL.revokeObjectURL);
       state.photoPreviewUrls = [];
 
@@ -11123,19 +11324,30 @@
       state.uploadedFiles.forEach((file, idx) => {
         const previewUrl = URL.createObjectURL(file);
         state.photoPreviewUrls.push(previewUrl);
-        html += `
-          <div class="photo-slot" id="photoSlot${idx + 1}">
-            <img src="${previewUrl}" class="photo-thumb" alt="Ảnh ${idx + 1}">
-            <button type="button" class="photo-del-btn" onclick="removePhotoSlot(${idx + 1})">✕</button>
-          </div>
-        `;
+        if (isIncidentVideoFile(file)) {
+          const sizeLabel = formatAttachmentSize(file.size);
+          html += `
+            <div class="photo-slot" id="photoSlot${idx + 1}" title="${escapeHtml(file.name)}">
+              <video src="${previewUrl}" class="photo-thumb" muted playsinline preload="metadata"></video>
+              <span class="photo-slot-video-badge">▶ VIDEO${sizeLabel ? ` · ${sizeLabel}` : ""}</span>
+              <button type="button" class="photo-del-btn" onclick="removePhotoSlot(${idx + 1})">✕</button>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="photo-slot" id="photoSlot${idx + 1}">
+              <img src="${previewUrl}" class="photo-thumb" alt="Ảnh ${idx + 1}">
+              <button type="button" class="photo-del-btn" onclick="removePhotoSlot(${idx + 1})">✕</button>
+            </div>
+          `;
+        }
       });
 
       if (state.uploadedFiles.length < 3) {
         html += `
           <div class="photo-slot" id="photoSlotAdd" onclick="triggerPhotoUpload()">
-            <span style="font-size: 24px; color: #64748B;">📷</span>
-            <span style="font-size: 10px; color: #64748B; font-weight: 700; margin-top: 2px;">+ Thêm ảnh</span>
+            <span style="font-size: 22px; color: #64748B;">📷</span>
+            <span style="font-size: 10px; color: #64748B; font-weight: 700; margin-top: 2px; text-align: center;">+ Ảnh/Video</span>
           </div>
         `;
       }
@@ -12105,9 +12317,9 @@
               </div>
             ` : ''}
 
-            ${t.photos && t.photos.length > 0 ? `
+            ${getTicketAttachments(t).length > 0 ? `
               <div class="student-report-photos-wrap">
-                <div class="student-report-photos-label">📷 Ảnh đã đính kèm (${t.photos.length}):</div>
+                <div class="student-report-photos-label">${formatTicketAttachmentLabel(t)}:</div>
                 <div class="drawer-photos-grid" data-student-photos-ticket="${escapeHtml(t.id)}"></div>
               </div>
             ` : ''}
@@ -12124,8 +12336,9 @@
       container.querySelectorAll("[data-student-photos-ticket]").forEach(photoContainer => {
         const ticketId = photoContainer.getAttribute("data-student-photos-ticket");
         const ticket = studentTickets.find(item => item.id === ticketId);
-        if (ticket && ticket.photos && ticket.photos.length > 0) {
-          renderAuthenticatedPhotoGallery(photoContainer, ticket.photos, {
+        const ticketAttachments = getTicketAttachments(ticket);
+        if (ticket && ticketAttachments.length > 0) {
+          renderAuthenticatedPhotoGallery(photoContainer, ticketAttachments, {
             compact: true,
             showEmptyState: false,
             ticketLabel: `#${ticket.id}`
@@ -12439,7 +12652,7 @@
             <div class="df-k-meta-box">
               <div class="df-k-meta-line">
                 <span class="df-k-meta-slot">🕒 Hẹn thợ: ${escapeHtml(t.timeSlot)}</span>
-                <span class="df-k-photo-pill ${t.photos.length > 0 ? 'has-photo' : ''}">📷 ${t.photos.length} ảnh</span>
+                <span class="df-k-photo-pill ${getTicketAttachments(t).length > 0 ? 'has-photo' : ''}">${formatTicketAttachmentPill(t)}</span>
               </div>
               <div class="df-k-meta-line">
                 <span class="df-k-meta-student">👤 ${escapeHtml(t.studentName)}</span>
@@ -12759,9 +12972,9 @@
       document.getElementById("prioRadioHigh").checked = ticket.priority === "high";
       document.getElementById("prioRadioNormal").checked = ticket.priority === "normal";
 
-      // Photos
+      // Attachments (photos + optional short video)
       const photosBox = document.getElementById("drawerPhotosContainer");
-      renderAuthenticatedPhotoGallery(photosBox, ticket.photos || [], {
+      renderAuthenticatedPhotoGallery(photosBox, getTicketAttachments(ticket), {
         compact: false,
         showEmptyState: true,
         ticketLabel: `#${ticket.id}`
@@ -12774,35 +12987,90 @@
       playBeep(480, 'sine', 0.05);
     }
 
+    function isVideoAttachmentItem(item) {
+      if (!item) return false;
+      const mime = String(item.mediaType || "").toLowerCase();
+      return mime.startsWith("video/");
+    }
+
+    function normalizeAttachmentItems(items) {
+      if (!Array.isArray(items)) return [];
+      return items
+        .map(item => {
+          if (typeof item === "string") {
+            return { fileUrl: item, mediaType: "image/jpeg", fileSize: 0 };
+          }
+          if (item && typeof item === "object" && typeof item.fileUrl === "string") {
+            return {
+              fileUrl: item.fileUrl,
+              mediaType: String(item.mediaType || "image/jpeg"),
+              fileSize: Number(item.fileSize || 0) || 0
+            };
+          }
+          return null;
+        })
+        .filter(item => item && (
+          (window.DormFixApiClient && DormFixApiClient.isValidAttachmentUrl(item.fileUrl))
+          || item.fileUrl.startsWith("blob:")
+        ));
+    }
+
+    function getTicketAttachments(ticket) {
+      if (!ticket) return [];
+      if (Array.isArray(ticket.attachments) && ticket.attachments.length > 0) {
+        return normalizeAttachmentItems(ticket.attachments);
+      }
+      if (Array.isArray(ticket.photos) && ticket.photos.length > 0) {
+        return normalizeAttachmentItems(ticket.photos);
+      }
+      return [];
+    }
+
+    function formatTicketAttachmentPill(ticket) {
+      const items = getTicketAttachments(ticket);
+      const videos = items.filter(isVideoAttachmentItem).length;
+      const images = items.length - videos;
+      if (videos > 0 && images > 0) return `📎 ${images} ảnh · ${videos} video`;
+      if (videos > 0) return `🎬 ${videos} video`;
+      return `📷 ${images} ảnh`;
+    }
+
+    function formatTicketAttachmentLabel(ticket) {
+      const items = getTicketAttachments(ticket);
+      const videos = items.filter(isVideoAttachmentItem).length;
+      const images = items.length - videos;
+      if (videos > 0 && images > 0) return `📎 Đính kèm (${images} ảnh, ${videos} video)`;
+      if (videos > 0) return `🎬 Video đã đính kèm (${videos})`;
+      return `📷 Ảnh đã đính kèm (${images})`;
+    }
+
     let photoGalleryRenderSeq = 0;
     const photoLightboxState = {
-      urls: [],
+      items: [],
       index: 0,
       ticketLabel: "",
       renderSeq: 0
     };
 
-    function renderAuthenticatedPhotoGallery(container, photoUrls, options = {}) {
+    function renderAuthenticatedPhotoGallery(container, attachmentsOrUrls, options = {}) {
       if (!container) return;
       const renderToken = String(++photoGalleryRenderSeq);
       container.dataset.renderToken = renderToken;
       container.innerHTML = "";
 
-      const validUrls = (Array.isArray(photoUrls) ? photoUrls : []).filter(url =>
-        window.DormFixApiClient && DormFixApiClient.isValidAttachmentUrl(url)
-      );
+      const validItems = normalizeAttachmentItems(attachmentsOrUrls);
 
-      if (validUrls.length === 0) {
+      if (validItems.length === 0) {
         if (options.showEmptyState) {
           const empty = document.createElement("div");
           empty.className = "drawer-photos-empty";
-          empty.textContent = "Sinh viên không đính kèm ảnh hiện trường.";
+          empty.textContent = "Sinh viên không đính kèm ảnh hoặc video hiện trường.";
           container.appendChild(empty);
         }
         return;
       }
 
-      const renderLoadedImage = (slot, fileUrl, objectUrl, idx) => {
+      const renderLoadedImage = (slot, item, objectUrl, idx) => {
         slot.innerHTML = "";
         const button = document.createElement("button");
         button.type = "button";
@@ -12813,7 +13081,7 @@
         img.className = "drawer-photo-img";
         img.src = objectUrl;
         img.alt = `Ảnh chụp hiện trường ${idx + 1}`;
-        img.dataset.attachmentUrl = fileUrl;
+        img.dataset.attachmentUrl = item.fileUrl;
 
         const zoomHint = document.createElement("span");
         zoomHint.className = "drawer-photo-zoom-hint";
@@ -12823,20 +13091,56 @@
         button.appendChild(img);
         button.appendChild(zoomHint);
         button.addEventListener("click", () => {
-          openPhotoLightbox(validUrls, idx, options.ticketLabel || "");
+          openPhotoLightbox(validItems, idx, options.ticketLabel || "");
         });
         slot.appendChild(button);
       };
 
-      validUrls.forEach((fileUrl, idx) => {
+      const renderLazyVideoTile = (slot, item, idx) => {
+        slot.innerHTML = "";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "drawer-photo-btn";
+        button.setAttribute("aria-label", `Phát video hiện trường ${idx + 1}`);
+        button.dataset.attachmentUrl = item.fileUrl;
+
+        const tile = document.createElement("div");
+        tile.className = "drawer-video-tile";
+
+        const playIcon = document.createElement("span");
+        playIcon.className = "drawer-video-play";
+        playIcon.setAttribute("aria-hidden", "true");
+        playIcon.textContent = "▶";
+
+        const meta = document.createElement("span");
+        meta.className = "drawer-video-meta";
+        const sizeText = formatAttachmentSize(item.fileSize);
+        meta.textContent = sizeText ? `Video · ${sizeText}` : "Video";
+
+        tile.appendChild(playIcon);
+        tile.appendChild(meta);
+        button.appendChild(tile);
+        button.addEventListener("click", () => {
+          openPhotoLightbox(validItems, idx, options.ticketLabel || "");
+        });
+        slot.appendChild(button);
+      };
+
+      validItems.forEach((item, idx) => {
         const slot = document.createElement("div");
         slot.className = options.compact ? "drawer-photo-slot compact" : "drawer-photo-slot";
         container.appendChild(slot);
 
+        // Lazy-load videos on click to conserve Cloudinary bandwidth & mobile 4G data.
+        if (isVideoAttachmentItem(item)) {
+          renderLazyVideoTile(slot, item, idx);
+          return;
+        }
+
         const loadSlot = async () => {
-          const cached = DormFixApiClient.getCachedAttachmentObjectUrl(fileUrl);
+          const cached = DormFixApiClient.getCachedAttachmentObjectUrl(item.fileUrl);
           if (cached) {
-            renderLoadedImage(slot, fileUrl, cached, idx);
+            renderLoadedImage(slot, item, cached, idx);
             return;
           }
 
@@ -12847,12 +13151,12 @@
           slot.appendChild(loading);
 
           try {
-            const objectUrl = await DormFixApiClient.getAttachmentObjectUrl(fileUrl);
+            const objectUrl = await DormFixApiClient.getAttachmentObjectUrl(item.fileUrl);
             if (container.dataset.renderToken !== renderToken || !container.isConnected) return;
-            renderLoadedImage(slot, fileUrl, objectUrl, idx);
+            renderLoadedImage(slot, item, objectUrl, idx);
           } catch (error) {
             if (container.dataset.renderToken !== renderToken || !container.isConnected) return;
-            console.warn("[DormFix Attachment] Could not load attachment:", fileUrl, error);
+            console.warn("[DormFix Attachment] Could not load attachment:", item.fileUrl, error);
             slot.innerHTML = "";
             const retryBtn = document.createElement("button");
             retryBtn.type = "button";
@@ -12873,14 +13177,21 @@
       });
     }
 
-    async function openPhotoLightbox(urls, startIndex = 0, ticketLabel = "") {
-      const validUrls = (Array.isArray(urls) ? urls : []).filter(url =>
-        window.DormFixApiClient && DormFixApiClient.isValidAttachmentUrl(url)
-      );
-      if (validUrls.length === 0) return;
+    function stopLightboxVideoElement() {
+      const video = document.getElementById("photoLightboxVideo");
+      if (!video) return;
+      try { video.pause(); } catch (_) {}
+      video.removeAttribute("src");
+      try { video.load(); } catch (_) {}
+      video.style.display = "none";
+    }
 
-      photoLightboxState.urls = validUrls;
-      photoLightboxState.index = ((startIndex % validUrls.length) + validUrls.length) % validUrls.length;
+    async function openPhotoLightbox(itemsOrUrls, startIndex = 0, ticketLabel = "") {
+      const validItems = normalizeAttachmentItems(itemsOrUrls);
+      if (validItems.length === 0) return;
+
+      photoLightboxState.items = validItems;
+      photoLightboxState.index = ((startIndex % validItems.length) + validItems.length) % validItems.length;
       photoLightboxState.ticketLabel = ticketLabel;
 
       const overlay = document.getElementById("photoLightboxOverlay");
@@ -12891,44 +13202,74 @@
     async function renderCurrentLightboxPhoto() {
       const overlay = document.getElementById("photoLightboxOverlay");
       const img = document.getElementById("photoLightboxImg");
+      const video = document.getElementById("photoLightboxVideo");
+      const loading = document.getElementById("photoLightboxLoading");
       const caption = document.getElementById("photoLightboxCaption");
       const prevBtn = document.getElementById("photoLightboxPrev");
       const nextBtn = document.getElementById("photoLightboxNext");
       if (!overlay || !img || !caption) return;
 
-      const { urls, index, ticketLabel } = photoLightboxState;
-      const total = urls.length;
+      const { items, index, ticketLabel } = photoLightboxState;
+      const total = items.length;
       const showNav = total > 1;
       if (prevBtn) prevBtn.style.display = showNav ? "inline-flex" : "none";
       if (nextBtn) nextBtn.style.display = showNav ? "inline-flex" : "none";
 
-      caption.textContent = `Ảnh chụp hiện trường (${index + 1}/${total})${ticketLabel ? ` — ${ticketLabel}` : ""}`;
+      const item = items[index];
+      const isVideo = isVideoAttachmentItem(item);
+      caption.textContent = `${isVideo ? "Video hiện trường" : "Ảnh chụp hiện trường"} (${index + 1}/${total})${ticketLabel ? ` — ${ticketLabel}` : ""}`;
       const seq = ++photoLightboxState.renderSeq;
-      const fileUrl = urls[index];
 
-      const cached = DormFixApiClient.getCachedAttachmentObjectUrl(fileUrl);
-      if (cached) {
-        img.src = cached;
-        img.alt = `Ảnh chụp hiện trường ${index + 1}`;
+      stopLightboxVideoElement();
+      img.style.display = "none";
+      img.removeAttribute("src");
+
+      const displayResolvedMedia = (objectUrl) => {
+        if (loading) loading.style.display = "none";
+        const cachedMime = DormFixApiClient.getCachedAttachmentMediaType(item.fileUrl);
+        const renderAsVideo = isVideo || (cachedMime && cachedMime.startsWith("video/"));
+        if (renderAsVideo && video) {
+          img.style.display = "none";
+          video.src = objectUrl;
+          video.style.display = "block";
+        } else {
+          if (video) video.style.display = "none";
+          img.src = objectUrl;
+          img.alt = `Ảnh chụp hiện trường ${index + 1}`;
+          img.style.display = "block";
+        }
+      };
+
+      if (item.fileUrl.startsWith("blob:")) {
+        displayResolvedMedia(item.fileUrl);
         return;
       }
 
-      img.removeAttribute("src");
+      const cached = DormFixApiClient.getCachedAttachmentObjectUrl(item.fileUrl);
+      if (cached) {
+        displayResolvedMedia(cached);
+        return;
+      }
+
+      if (loading) {
+        loading.textContent = isVideo ? "Đang tải video hiện trường..." : "Đang tải ảnh phóng to...";
+        loading.style.display = "block";
+      }
+
       try {
-        const objectUrl = await DormFixApiClient.getAttachmentObjectUrl(fileUrl);
+        const objectUrl = await DormFixApiClient.getAttachmentObjectUrl(item.fileUrl);
         if (photoLightboxState.renderSeq !== seq || !overlay.classList.contains("active")) return;
-        img.src = objectUrl;
-        img.alt = `Ảnh chụp hiện trường ${index + 1}`;
+        displayResolvedMedia(objectUrl);
       } catch (error) {
         if (photoLightboxState.renderSeq !== seq) return;
-        console.warn("[DormFix Lightbox] Failed to load full-size photo:", error);
-        showToast("Không thể tải ảnh phóng to.", "error");
+        console.warn("[DormFix Lightbox] Failed to load attachment:", error);
+        showToast(isVideo ? "Không thể tải video hiện trường." : "Không thể tải ảnh phóng to.", "error");
         closePhotoLightbox();
       }
     }
 
     function stepPhotoLightbox(delta) {
-      const total = photoLightboxState.urls.length;
+      const total = photoLightboxState.items.length;
       if (total <= 1) return;
       photoLightboxState.index = (photoLightboxState.index + delta + total) % total;
       void renderCurrentLightboxPhoto();
@@ -12938,8 +13279,14 @@
       photoLightboxState.renderSeq += 1;
       const overlay = document.getElementById("photoLightboxOverlay");
       const img = document.getElementById("photoLightboxImg");
+      const loading = document.getElementById("photoLightboxLoading");
       if (overlay) overlay.classList.remove("active");
-      if (img) img.removeAttribute("src");
+      if (img) {
+        img.removeAttribute("src");
+        img.style.display = "none";
+      }
+      if (loading) loading.style.display = "none";
+      stopLightboxVideoElement();
     }
 
     function handlePhotoLightboxBackdropClick(event) {

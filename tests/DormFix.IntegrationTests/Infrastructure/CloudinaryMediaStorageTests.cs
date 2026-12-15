@@ -151,6 +151,123 @@ public sealed class CloudinaryMediaStorageTests
         requests.Should().Contain(r => r.Method == HttpMethod.Post && r.Uri.Contains("/v1_1/demo-cloud/image/destroy") && r.Body != null && r.Body.Contains("type=authenticated"));
     }
 
+    [Fact]
+    public void TryParseStorageKey_supports_cloudinary_video_keys_and_rejects_invalid_video_formats()
+    {
+        CloudinaryMediaStorage.TryParseStorageKey(
+            "cld:video:v1765800000/dormfix-ktx/incidents/2026/12/15/clip123.mp4",
+            out var resourceType, out var version, out var publicId, out var format).Should().BeTrue();
+        resourceType.Should().Be("video");
+        version.Should().Be(1765800000);
+        publicId.Should().Be("dormfix-ktx/incidents/2026/12/15/clip123");
+        format.Should().Be("mp4");
+
+        CloudinaryMediaStorage.TryParseStorageKey("cld:video:v1/dormfix-ktx/incidents/clip.mov", out resourceType, out _, out _, out format).Should().BeTrue();
+        resourceType.Should().Be("video");
+        format.Should().Be("mov");
+
+        CloudinaryMediaStorage.TryParseStorageKey("cld:video:v1/dormfix-ktx/incidents/clip.webm", out resourceType, out _, out _, out format).Should().BeTrue();
+        resourceType.Should().Be("video");
+        format.Should().Be("webm");
+
+        CloudinaryMediaStorage.TryParseStorageKey("cld:video:v1/../../evil.mp4", out _, out _, out _, out _).Should().BeFalse();
+        CloudinaryMediaStorage.TryParseStorageKey("cld:video:v1/dormfix-ktx/clip.jpg", out _, out _, out _, out _).Should().BeFalse();
+        CloudinaryMediaStorage.TryParseStorageKey("cld:v1/dormfix-ktx/clip.mp4", out _, out _, out _, out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Video_upload_read_with_download_fallback_and_delete_use_cloudinary_video_endpoints()
+    {
+        var requests = new List<(HttpMethod Method, string Uri, string? Body)>();
+        var fakeMp4 = new byte[]
+        {
+            0x00, 0x00, 0x00, 0x1C, 0x66, 0x74, 0x79, 0x70, // ....ftyp
+            0x6D, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x01, // mp42....
+            0x69, 0x73, 0x6F, 0x6D, 0x6D, 0x70, 0x34, 0x32, // isommp42
+            0x00, 0x00, 0x00, 0x08, 0x6D, 0x64, 0x61, 0x74  // ....mdat
+        };
+
+        var handler = new StubHttpMessageHandler(async (req, ct) =>
+        {
+            var uri = req.RequestUri!.ToString();
+            string? body = req.Content is FormUrlEncodedContent ? await req.Content.ReadAsStringAsync(ct) : null;
+            requests.Add((req.Method, uri, body));
+
+            if (uri.Contains("/video/upload", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"public_id":"dormfix-ktx/incidents/2026/12/15/clip00112233","format":"mp4","version":1765805678}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            }
+
+            if (uri.StartsWith("https://res.cloudinary.com/", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            if (uri.Contains("/video/download?", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(fakeMp4)
+                };
+            }
+
+            if (uri.Contains("/video/destroy", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"result":"ok"}""", Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Cloudinary:CloudName"] = "demo-cloud",
+                ["Cloudinary:ApiKey"] = "588776664645663",
+                ["Cloudinary:ApiSecret"] = "test-secret",
+                ["Cloudinary:Folder"] = "dormfix-ktx"
+            })
+            .Build();
+
+        var cloudinary = new CloudinaryMediaStorage(config, new SingleHandlerHttpClientFactory(handler));
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"dormfix-cld-vid-test-{Guid.NewGuid():N}");
+        var env = new FakeWebHostEnvironment(tempRoot);
+        var attachmentStorage = new IncidentAttachmentStorage(env, config, cloudinary);
+
+        using var fileStream = new MemoryStream(fakeMp4);
+        var formFile = new FormFile(fileStream, 0, fakeMp4.Length, "attachments", "leak.mp4")
+        {
+            Headers = new HeaderDictionary(),
+            ContentType = "video/mp4"
+        };
+
+        var stored = await attachmentStorage.SaveAsync(formFile, CancellationToken.None);
+        stored.StorageKey.Should().Be("cld:video:v1765805678/dormfix-ktx/incidents/2026/12/15/clip00112233.mp4");
+        stored.MediaType.Should().Be("video/mp4");
+
+        await using (var downloaded = await attachmentStorage.OpenReadAsync(stored.StorageKey, CancellationToken.None))
+        {
+            downloaded.Should().NotBeNull();
+            using var ms = new MemoryStream();
+            await downloaded!.CopyToAsync(ms);
+            ms.ToArray().Should().Equal(fakeMp4);
+        }
+
+        await attachmentStorage.DeleteAsync(stored.StorageKey, CancellationToken.None);
+
+        requests.Should().Contain(r => r.Method == HttpMethod.Post && r.Uri.Contains("/v1_1/demo-cloud/video/upload"));
+        requests.Should().Contain(r => r.Method == HttpMethod.Get && r.Uri.StartsWith("https://res.cloudinary.com/demo-cloud/video/authenticated/s--"));
+        requests.Should().Contain(r => r.Method == HttpMethod.Get && r.Uri.Contains("/v1_1/demo-cloud/video/download?") && r.Uri.Contains("type=authenticated"));
+        requests.Should().Contain(r => r.Method == HttpMethod.Post && r.Uri.Contains("/v1_1/demo-cloud/video/destroy") && r.Body != null && r.Body.Contains("type=authenticated"));
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

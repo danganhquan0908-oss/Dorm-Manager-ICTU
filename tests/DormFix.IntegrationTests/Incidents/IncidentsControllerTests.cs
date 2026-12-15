@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using DormFix.Api.BackgroundServices;
+using DormFix.Api.Services;
 using DormFix.Domain.Enums;
 using DormFix.Domain.Entities;
 using DormFix.Infrastructure.Data;
@@ -9,7 +11,9 @@ using DormFix.Infrastructure.Services;
 using DormFix.IntegrationTests.Infrastructure;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DormFix.IntegrationTests.Incidents;
@@ -572,5 +576,217 @@ public sealed class IncidentsControllerTests
         data.GetProperty("resolvedThisMonth").GetInt32().Should().Be(2);
         data.GetProperty("resolvedRatePercent").GetInt32().Should().Be(67);
         data.GetProperty("archivedClosedCount").GetInt32().Should().Be(2);
+    }
+
+    private static byte[] CreateMinimalMp4Bytes() =>
+    [
+        0x00, 0x00, 0x00, 0x1C, 0x66, 0x74, 0x79, 0x70, // ....ftyp
+        0x6D, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x01, // mp42....
+        0x69, 0x73, 0x6F, 0x6D, 0x6D, 0x70, 0x34, 0x32, // isommp42
+        0x00, 0x00, 0x00, 0x08, 0x6D, 0x64, 0x61, 0x74  // ....mdat
+    ];
+
+    [Fact]
+    public async Task Student_can_upload_short_mp4_video_with_photo_and_stream_with_range_support_while_blocking_unauthorized_users()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+        var pngBytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNQTX6tmvyaAUIBACWKBc28sHaMAAAAAElFTkSuQmCC");
+        var mp4Bytes = CreateMinimalMp4Bytes();
+        var otherPassword = DormFixApiFactory.CreateEphemeralPassword();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+            var otherRoomId = await db.Rooms.Where(room => room.Id != factory.StudentRoomId).Select(room => room.Id).FirstAsync();
+            var otherStudent = new User
+            {
+                StudentCode = "20260188",
+                FullName = "Sinh viên phòng khác",
+                PasswordHash = new PasswordHasher().HashPassword(otherPassword),
+                Role = UserRole.Student,
+                Status = UserStatus.Active,
+                MustChangePassword = false,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                RoomId = otherRoomId
+            };
+            db.Users.Add(otherStudent);
+            db.RoomAssignments.Add(new RoomAssignment
+            {
+                StudentMssv = otherStudent.StudentCode,
+                RoomId = otherRoomId,
+                StartDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                Status = RoomAssignmentStatus.Active
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var student = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.StudentCode, DormFixApiFactory.StudentPassword);
+        using var warden = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.WardenCode, DormFixApiFactory.WardenPassword);
+        using var otherStudentClient = await factory.CreateAuthenticatedClientAsync("20260188", otherPassword);
+        using var anonymous = factory.CreateClient();
+
+        using var photoContent = new ByteArrayContent(pngBytes);
+        photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        using var videoContent = new ByteArrayContent(mp4Bytes);
+        videoContent.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("1"), "CategoryId" },
+            { new StringContent($"Vòi nước nhà vệ sinh rò thành tia {Guid.NewGuid():N}"), "Description" },
+            { photoContent, "attachments", "leak.png" },
+            { videoContent, "attachments", "leak-clip.mp4" }
+        };
+
+        var createResponse = await student.PostAsync("/api/incidents", form);
+        createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+        using var createdJson = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var attachments = createdJson.RootElement.GetProperty("data").GetProperty("attachments").EnumerateArray().ToList();
+        attachments.Should().HaveCount(2);
+
+        var videoAttachment = attachments.Single(a => a.GetProperty("mediaType").GetString() == "video/mp4");
+        var videoUrl = videoAttachment.GetProperty("fileUrl").GetString()!;
+
+        // Verify Range requests (HTTP 206 Partial Content) work for Safari/iOS video playback.
+        using var rangeRequest = new HttpRequestMessage(HttpMethod.Get, videoUrl);
+        rangeRequest.Headers.Range = new RangeHeaderValue(0, 15);
+        var partialResponse = await warden.SendAsync(rangeRequest);
+        partialResponse.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+        partialResponse.Content.Headers.ContentType?.MediaType.Should().Be("video/mp4");
+        partialResponse.Content.Headers.ContentRange.Should().NotBeNull();
+        (await partialResponse.Content.ReadAsByteArrayAsync()).Should().Equal(mp4Bytes[..16]);
+
+        var fullReporterResponse = await student.GetAsync(videoUrl);
+        fullReporterResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await fullReporterResponse.Content.ReadAsByteArrayAsync()).Should().Equal(mp4Bytes);
+
+        (await otherStudentClient.GetAsync(videoUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await anonymous.GetAsync(videoUrl)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Student_cannot_upload_more_than_one_video_or_forged_video_bytes()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+        using var student = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.StudentCode, DormFixApiFactory.StudentPassword);
+
+        // 1) Two valid MP4 videos must be rejected (max 1 video per ticket).
+        var mp4Bytes = CreateMinimalMp4Bytes();
+        using var vid1 = new ByteArrayContent(mp4Bytes);
+        vid1.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+        using var vid2 = new ByteArrayContent(mp4Bytes);
+        vid2.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+        using var twoVideosForm = new MultipartFormDataContent
+        {
+            { new StringContent("1"), "CategoryId" },
+            { new StringContent($"Quạt trần rung lắc mạnh {Guid.NewGuid():N}"), "Description" },
+            { vid1, "attachments", "clip1.mp4" },
+            { vid2, "attachments", "clip2.mp4" }
+        };
+        (await student.PostAsync("/api/incidents", twoVideosForm)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 2) Forged bytes claiming video/mp4 must be rejected.
+        using var fakeVideo = new ByteArrayContent("not-a-real-video-payload"u8.ToArray());
+        fakeVideo.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+        using var forgedForm = new MultipartFormDataContent
+        {
+            { new StringContent("1"), "CategoryId" },
+            { new StringContent($"Kiểm tra tệp video giả {Guid.NewGuid():N}"), "Description" },
+            { fakeVideo, "attachments", "fake.mp4" }
+        };
+        (await student.PostAsync("/api/incidents", forgedForm)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // 3) HEIC still-image brand ("ftypheic") must not be accepted as an MP4 video.
+        var heicHeader = new byte[] { 0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00, 0x00, 0x00 };
+        using var heicContent = new ByteArrayContent(heicHeader);
+        heicContent.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+        using var heicForm = new MultipartFormDataContent
+        {
+            { new StringContent("1"), "CategoryId" },
+            { new StringContent($"Kiểm tra tệp heic giả mp4 {Guid.NewGuid():N}"), "Description" },
+            { heicContent, "attachments", "photo.mp4" }
+        };
+        (await student.PostAsync("/api/incidents", heicForm)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Video_retention_worker_deletes_expired_closed_videos_while_preserving_photos_and_active_videos()
+    {
+        using var factory = new DormFixApiFactory();
+        await factory.InitializeDatabaseAsync();
+        using var student = await factory.CreateAuthenticatedClientAsync(DormFixApiFactory.StudentCode, DormFixApiFactory.StudentPassword);
+
+        var pngBytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGNQTX6tmvyaAUIBACWKBc28sHaMAAAAAElFTkSuQmCC");
+        var mp4Bytes = CreateMinimalMp4Bytes();
+
+        async Task<int> CreateTicketWithVideoAsync(string desc, bool includePhoto)
+        {
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent("1"), "CategoryId" },
+                { new StringContent(desc), "Description" }
+            };
+            if (includePhoto)
+            {
+                var p = new ByteArrayContent(pngBytes);
+                p.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                form.Add(p, "attachments", "photo.png");
+            }
+            var v = new ByteArrayContent(mp4Bytes);
+            v.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+            form.Add(v, "attachments", "clip.mp4");
+
+            var resp = await student.PostAsync("/api/incidents", form);
+            resp.StatusCode.Should().Be(HttpStatusCode.Created);
+            using var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("data").GetProperty("id").GetInt32();
+        }
+
+        var oldClosedId = await CreateTicketWithVideoAsync($"Phiếu đóng 35 ngày trước {Guid.NewGuid():N}", includePhoto: true);
+        var recentClosedId = await CreateTicketWithVideoAsync($"Phiếu đóng 5 ngày trước {Guid.NewGuid():N}", includePhoto: false);
+        var activeOldId = await CreateTicketWithVideoAsync($"Phiếu đang xử lý 45 ngày {Guid.NewGuid():N}", includePhoto: false);
+
+        var nowUtc = DateTime.UtcNow;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+            var oldClosed = await db.IncidentReports.FirstAsync(r => r.Id == oldClosedId);
+            oldClosed.Status = IncidentStatus.Closed;
+            oldClosed.ClosedAt = nowUtc.AddDays(-35);
+            oldClosed.UpdatedAt = nowUtc.AddDays(-35);
+
+            var recentClosed = await db.IncidentReports.FirstAsync(r => r.Id == recentClosedId);
+            recentClosed.Status = IncidentStatus.Closed;
+            recentClosed.ClosedAt = nowUtc.AddDays(-5);
+            recentClosed.UpdatedAt = nowUtc.AddDays(-5);
+
+            var activeOld = await db.IncidentReports.FirstAsync(r => r.Id == activeOldId);
+            activeOld.Status = IncidentStatus.InProgress;
+            activeOld.CreatedAt = nowUtc.AddDays(-45);
+            activeOld.UpdatedAt = nowUtc.AddDays(-45);
+
+            await db.SaveChangesAsync();
+        }
+
+        var worker = new IncidentVideoRetentionWorker(
+            factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            factory.Services.GetRequiredService<IncidentAttachmentStorage>(),
+            factory.Services.GetRequiredService<IConfiguration>(),
+            NullLogger<IncidentVideoRetentionWorker>.Instance);
+
+        var removed = await worker.CleanupExpiredVideosAsync(nowUtc);
+        removed.Should().Be(1);
+
+        using var verifyScope = factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<DormFixDbContext>();
+
+        var oldClosedAttachments = await verifyDb.ReportAttachments.Where(a => a.ReportId == oldClosedId).ToListAsync();
+        oldClosedAttachments.Should().HaveCount(1);
+        oldClosedAttachments[0].MediaType.Should().Be("image/png");
+
+        (await verifyDb.ReportAttachments.CountAsync(a => a.ReportId == recentClosedId && a.MediaType == "video/mp4")).Should().Be(1);
+        (await verifyDb.ReportAttachments.CountAsync(a => a.ReportId == activeOldId && a.MediaType == "video/mp4")).Should().Be(1);
     }
 }

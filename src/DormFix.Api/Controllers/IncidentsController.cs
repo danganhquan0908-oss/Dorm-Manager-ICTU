@@ -332,7 +332,8 @@ public class IncidentsController : ControllerBase
     [HttpPost]
     [Authorize(Roles = "Student")]
     [Consumes("multipart/form-data")]
-    [RequestSizeLimit(12 * 1024 * 1024)]
+    [RequestSizeLimit(28 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 28 * 1024 * 1024)]
     [ProducesResponseType(typeof(ApiResponse<IncidentDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status409Conflict)]
@@ -343,9 +344,14 @@ public class IncidentsController : ControllerBase
     {
         if (!ModelState.IsValid) return BadRequest(ApiResponse.Fail("Dữ liệu báo cáo không hợp lệ."));
         attachments ??= [];
-        if (attachments.Count > 3) return BadRequest(ApiResponse.Fail("Tối đa 3 ảnh đính kèm cho mỗi báo cáo."));
-        if (attachments.Sum(file => file.Length) > 10 * 1024 * 1024)
-            return BadRequest(ApiResponse.Fail("Tổng dung lượng ảnh không được vượt quá 10 MB."));
+        try
+        {
+            await IncidentAttachmentStorage.ValidateBatchAsync(attachments, cancellationToken);
+        }
+        catch (InvalidDataException exception)
+        {
+            return BadRequest(ApiResponse.Fail(exception.Message));
+        }
 
         var studentCode = User.FindFirst("student_code")?.Value;
         if (string.IsNullOrWhiteSpace(studentCode))
@@ -422,7 +428,7 @@ public class IncidentsController : ControllerBase
         return CreatedAtAction(nameof(GetIncidentById), new { id = incident.Id }, ApiResponse<IncidentDto>.Ok(dto, "Gửi báo cáo sự cố thành công."));
     }
 
-    /// <summary>Returns a private image only to the reporting student, their current roommates, or a Warden.</summary>
+    /// <summary>Returns a private photo or short video only to the reporting student, their current roommates, or a Warden.</summary>
     [HttpGet("{id:int}/attachments/{attachmentId:int}")]
     [Authorize]
     public async Task<IActionResult> GetAttachment(int id, int attachmentId, CancellationToken cancellationToken)
@@ -431,7 +437,7 @@ public class IncidentsController : ControllerBase
             .Include(item => item.IncidentReport)
                 .ThenInclude(incident => incident!.Reporter)
             .FirstOrDefaultAsync(item => item.Id == attachmentId && item.ReportId == id, cancellationToken);
-        if (attachment?.IncidentReport is null) return NotFound(ApiResponse.Fail("Không tìm thấy ảnh đính kèm."));
+        if (attachment?.IncidentReport is null) return NotFound(ApiResponse.Fail("Không tìm thấy tệp đính kèm."));
         if (!await CanViewIncidentAsync(attachment.IncidentReport, cancellationToken)) return Forbid();
         Stream? stream;
         try
@@ -440,12 +446,12 @@ public class IncidentsController : ControllerBase
         }
         catch (InvalidDataException)
         {
-            return NotFound(ApiResponse.Fail("Ảnh đính kèm không hợp lệ hoặc không còn trên hệ thống."));
+            return NotFound(ApiResponse.Fail("Tệp đính kèm không hợp lệ hoặc không còn trên hệ thống."));
         }
-        if (stream is null) return NotFound(ApiResponse.Fail("Ảnh đính kèm không còn trên hệ thống."));
+        if (stream is null) return NotFound(ApiResponse.Fail("Tệp đính kèm không còn trên hệ thống."));
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers.CacheControl = "private, no-store";
-        return File(stream, attachment.MediaType, enableRangeProcessing: false);
+        return File(stream, attachment.MediaType, enableRangeProcessing: stream.CanSeek);
     }
 
     /// <summary>Accepts or rejects a repair completion. Rejection requires student feedback.</summary>

@@ -106,7 +106,7 @@ builder.Services.AddHttpClient(PrivateNoticeTranslationProvider.HttpClientName, 
 });
 builder.Services.AddHttpClient(CloudinaryMediaStorage.HttpClientName, client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(30);
+    client.Timeout = TimeSpan.FromSeconds(90);
 });
 builder.Services.Configure<MicrosoftAuthOptions>(builder.Configuration.GetSection(MicrosoftAuthOptions.SectionName));
 builder.Services.AddSingleton<IMicrosoftSsoService, MicrosoftSsoService>();
@@ -152,6 +152,7 @@ builder.Services.AddSingleton<CloudinaryMediaStorage>();
 builder.Services.AddSingleton<IncidentAttachmentStorage>();
 builder.Services.AddSingleton<ParkingEvidenceStorage>();
 builder.Services.AddHostedService<IncidentAutoCloseWorker>();
+builder.Services.AddHostedService<IncidentVideoRetentionWorker>();
 builder.Services.AddHostedService<ParkingExpiryReminderWorker>();
 
 var jwtSecret = builder.Configuration["Jwt:SecretKey"];
