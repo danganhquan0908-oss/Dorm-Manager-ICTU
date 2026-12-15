@@ -93,11 +93,9 @@
     /* Responsive application controls */
     .proto-bar {
       display: none !important;
-    }
       background: #111827;
       color: #F9FAFB;
       padding: 10px 20px;
-      display: flex;
       align-items: center;
       justify-content: space-between;
       border-bottom: 1px solid #374151;
@@ -788,14 +786,11 @@
        Internal SOS Modal (Screen 3)
        ========================================================================== */
     .sos-modal-overlay {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      position: fixed;
+      inset: 0;
       background: rgba(15, 23, 42, 0.85);
       backdrop-filter: blur(4px);
-      z-index: 999;
+      z-index: 10020;
       display: none;
       align-items: flex-end;
       animation: fadeIn 0.2s ease-out;
@@ -1215,6 +1210,7 @@
       position: relative;
       display: flex;
       align-items: center;
+      width: 100%;
     }
     .input-box {
       width: 100%;
@@ -1225,6 +1221,9 @@
       font-size: 14px;
       outline: none;
       transition: all 0.15s ease;
+    }
+    .input-box-wrapper:has(.input-suffix-btn) .input-box {
+      padding-right: 48px;
     }
     .input-box:focus {
       border-color: var(--color-primary-blue);
@@ -2833,11 +2832,10 @@
         display: none !important;
       }
       .proto-stage:not(.warden-active) .mobile-frame:not([style*="none"]) {
-        height: 100vh !important;
-        height: 100dvh !important;
+        height: auto !important;
         min-height: 100dvh !important;
-        max-height: 100dvh !important;
-        overflow: hidden !important;
+        max-height: none !important;
+        overflow: visible !important;
         display: flex !important;
         flex-direction: column !important;
       }
@@ -2854,14 +2852,12 @@
       .mobile-viewport {
         flex: 1 1 auto !important;
         min-height: 0 !important;
-        height: 100% !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
+        height: auto !important;
+        overflow: visible !important;
       }
       .mobile-viewport:not(.login-mode) {
-        padding-top: 62px !important;
-        padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-top: calc(68px + env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
       }
     }
 
@@ -3852,12 +3848,18 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px 10px;
       padding: 9px 12px;
       border-radius: 10px;
       background: var(--df-surface);
       border: 1px solid var(--df-border);
       font-size: 13px;
+    }
+    .df-util-copy-row > div {
+      min-width: 0;
+      flex: 1 1 170px;
+      overflow-wrap: anywhere;
     }
     .df-util-copy-btn {
       border: 1px solid var(--df-cobalt-border);
@@ -4450,7 +4452,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/dormfix-theme.css?v=20261127-4">
+  <link rel="stylesheet" href="/dormfix-theme.css?v=20261215-1">
 </head>
 <body>
 
@@ -11617,15 +11619,15 @@
       document.getElementById("forcedPasswordChangeModal")?.remove();
       const modal = document.createElement("div");
       modal.id = "forcedPasswordChangeModal";
-      modal.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.7);display:grid;place-items:center;padding:16px;";
+      modal.style.cssText = "position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.7);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
       modal.innerHTML = `
-        <form id="forcedPasswordChangeForm" style="width:min(440px,100%);background:white;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);">
+        <form id="forcedPasswordChangeForm" style="width:min(440px,100%);margin:auto;background:white;border-radius:16px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);">
           <h2 style="font-size:19px;color:#1E3A8A;margin-bottom:8px;">Đổi mật khẩu lần đăng nhập đầu</h2>
           <p style="font-size:13px;color:#475569;margin-bottom:14px;">Tạo mật khẩu mới có ít nhất 12 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Bạn sẽ cần đăng nhập lại bằng phiên mới.</p>
-          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">MSSV<input name="studentCode" value="${escapeHtml(studentCode)}" readonly style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;"></label>
-          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Mật khẩu hiện tại<input name="currentPassword" type="password" required autocomplete="current-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;"></label>
-          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Mật khẩu mới<input name="newPassword" type="password" required minlength="12" autocomplete="new-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;"></label>
-          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Xác nhận mật khẩu mới<input name="confirmPassword" type="password" required minlength="12" autocomplete="new-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;"></label>
+          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">MSSV<input name="studentCode" value="${escapeHtml(studentCode)}" readonly style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-size:16px;"></label>
+          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Mật khẩu hiện tại<input name="currentPassword" type="password" required autocomplete="current-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-size:16px;"></label>
+          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Mật khẩu mới<input name="newPassword" type="password" required minlength="12" autocomplete="new-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-size:16px;"></label>
+          <label style="display:block;font-size:12px;font-weight:700;margin:8px 0;">Xác nhận mật khẩu mới<input name="confirmPassword" type="password" required minlength="12" autocomplete="new-password" style="display:block;width:100%;padding:10px;border:1px solid #CBD5E1;border-radius:8px;font-size:16px;"></label>
           <button type="submit" style="width:100%;padding:11px;margin-top:10px;border:0;border-radius:9px;background:#2563EB;color:white;font-weight:800;">Đổi mật khẩu</button>
           <p id="forcedPasswordChangeError" role="alert" style="min-height:18px;color:#B91C1C;font-size:12px;margin-top:8px;"></p>
         </form>`;
