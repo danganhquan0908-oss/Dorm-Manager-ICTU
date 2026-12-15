@@ -7388,6 +7388,8 @@
       currentUser: null,
       signalrConnection: null,
       isSignalRConnected: false,
+      hasInitialSyncCompleted: false,
+      _syncIncidentsPromise: null,
       categories: [],
       healthInterval: null,
       lastPingLatency: null,
@@ -7443,6 +7445,7 @@
       },
 
       async setLiveStatus(isOnline, label) {
+        const wasOnline = this.isLive;
         this.isLive = isOnline;
         const studentConnectionStatus = document.getElementById("studentConnectionStatus");
         if (studentConnectionStatus) studentConnectionStatus.textContent = isOnline ? "Đã kết nối máy chủ" : "Máy chủ chưa kết nối";
@@ -7454,12 +7457,17 @@
 
         if (isOnline) {
           this.updateStatusBadge("online", label);
-          await this.syncReferenceData();
+          if (!wasOnline || !Array.isArray(this.categories) || this.categories.length === 0) {
+            await this.syncReferenceData();
+          }
           if (this.token && this.currentUser) {
             if (!this.isSignalRConnected) {
               await this.connectSignalR();
             }
-            await this.syncIncidentsFromBackend();
+            // Avoid wiping active UI on every 20s health heartbeat when already online with SignalR active.
+            if (!wasOnline || !this.hasInitialSyncCompleted || !this.isSignalRConnected) {
+              await this.syncIncidentsFromBackend();
+            }
           }
         } else {
           this.updateStatusBadge("offline", label);
@@ -7614,6 +7622,8 @@
         this.revokeAttachmentCache();
         this.token = null;
         this.currentUser = null;
+        this.hasInitialSyncCompleted = false;
+        this._syncIncidentsPromise = null;
         localStorage.removeItem("dormfix_jwt_token");
         localStorage.removeItem("dormfix_current_user");
         if (this.signalrConnection) this.disconnectSignalR();
@@ -7764,31 +7774,50 @@
       },
 
       async syncIncidentsFromBackend(params = {}) {
-        try {
-          if (state.currentRole === "parking" || (this.currentUser && (this.currentUser.role === 3 || String(this.currentUser.role || "").toLowerCase() === "parkingstaff"))) {
-            return;
-          }
-          const isWarden = isCurrentSessionWarden();
-          const effectiveParams = { ...params };
-          if (isWarden && !effectiveParams.scope) {
-            effectiveParams.scope = "active";
-            effectiveParams.closedWithinDays = String(DORMFIX_ACTIVE_CLOSED_DAYS);
-          }
-          const query = new URLSearchParams(effectiveParams).toString();
-          const url = `/api/incidents${query ? "?" + query : ""}`;
-          const [res] = await Promise.all([
-            this.request(url, { method: "GET" }),
-            isWarden ? this.syncIncidentSummaryFromBackend() : Promise.resolve(null)
-          ]);
-
-          if (res && Array.isArray(res.data)) {
-            state.tickets = res.data.map(convertBackendDtoToTicket).filter(Boolean);
-            if (typeof renderWardenDashboard === "function") renderWardenDashboard();
-            if (typeof renderStudentReports === "function") renderStudentReports();
-          }
-        } catch (e) {
-          console.warn("[DormFix API] syncIncidents error:", e);
+        const hasCustomParams = params && Object.keys(params).length > 0;
+        if (!hasCustomParams && this._syncIncidentsPromise) {
+          return this._syncIncidentsPromise;
         }
+        const runSync = async () => {
+          try {
+            if (state.currentRole === "parking" || (this.currentUser && (this.currentUser.role === 3 || String(this.currentUser.role || "").toLowerCase() === "parkingstaff"))) {
+              return;
+            }
+            const isWarden = isCurrentSessionWarden();
+            const effectiveParams = { ...params };
+            if (isWarden && !effectiveParams.scope) {
+              effectiveParams.scope = "active";
+              effectiveParams.closedWithinDays = String(DORMFIX_ACTIVE_CLOSED_DAYS);
+            }
+            const query = new URLSearchParams(effectiveParams).toString();
+            const url = `/api/incidents${query ? "?" + query : ""}`;
+            const [res] = await Promise.all([
+              this.request(url, { method: "GET" }),
+              isWarden ? this.syncIncidentSummaryFromBackend() : Promise.resolve(null)
+            ]);
+
+            if (res && Array.isArray(res.data)) {
+              state.tickets = res.data.map(convertBackendDtoToTicket).filter(Boolean);
+              this.hasInitialSyncCompleted = true;
+              if (typeof renderWardenDashboard === "function") renderWardenDashboard();
+              if (typeof renderStudentReports === "function") renderStudentReports();
+              if (state.activeDrawerTicketId && typeof openIncidentDrawer === "function"
+                && document.getElementById("drawerOverlay")?.classList.contains("active")) {
+                openIncidentDrawer(state.activeDrawerTicketId, { preserveFormInputs: true });
+              }
+            }
+          } catch (e) {
+            console.warn("[DormFix API] syncIncidents error:", e);
+          }
+        };
+
+        if (hasCustomParams) {
+          return runSync();
+        }
+        this._syncIncidentsPromise = runSync().finally(() => {
+          this._syncIncidentsPromise = null;
+        });
+        return this._syncIncidentsPromise;
       },
 
       async syncIncidentSummaryFromBackend() {
@@ -8213,7 +8242,7 @@
                 DormFixApiClient.syncIncidentSummaryFromBackend();
               }
               if (state.activeDrawerTicketId === ticket.id && typeof openIncidentDrawer === "function") {
-                openIncidentDrawer(ticket.id);
+                openIncidentDrawer(ticket.id, { preserveFormInputs: true });
               }
               const isWarden = state.currentRole === "warden" || (state.currentUser && state.currentUser.role === "warden");
               const isMine = typeof isTicketForCurrentStudent === "function" ? isTicketForCurrentStudent(ticket) : true;
@@ -8265,7 +8294,7 @@
                 DormFixApiClient.syncIncidentSummaryFromBackend();
               }
               if (state.activeDrawerTicketId === ticket.id && typeof openIncidentDrawer === "function") {
-                openIncidentDrawer(ticket.id);
+                openIncidentDrawer(ticket.id, { preserveFormInputs: true });
               }
             }
           });
@@ -11968,6 +11997,8 @@
     function handleLogout() {
       closePhotoLightbox();
       closeDrawer();
+      state.feedbackDrafts = {};
+      state.drawerFormSnapshot = null;
       state.currentUser = null;
       state.currentRole = "student";
       if (window.DormFixApiClient) DormFixApiClient.clearAuthentication();
@@ -12126,6 +12157,11 @@
       return state.tickets.filter(t => isTicketForCurrentStudent(t));
     }
 
+    function saveStudentFeedbackDraft(backendId, value) {
+      if (!state.feedbackDrafts) state.feedbackDrafts = {};
+      state.feedbackDrafts[String(backendId)] = String(value ?? "");
+    }
+
     async function submitRepairFeedback(backendId, accepted) {
       const ticket = state.tickets.find(item => item.backendId === backendId);
       if (!ticket) return;
@@ -12144,6 +12180,7 @@
         const result = await DormFixApiClient.submitRepairFeedback(backendId, accepted, feedback);
         const updated = result?.data ? convertBackendDtoToTicket(result.data) : null;
         if (!updated) throw new Error("Máy chủ chưa xác nhận lưu phản hồi.");
+        if (state.feedbackDrafts) delete state.feedbackDrafts[String(backendId)];
         const index = state.tickets.findIndex(item => item.backendId === backendId);
         state.tickets[index] = { ...state.tickets[index], ...updated, replyNote: feedback || "Sinh viên nghiệm thu đạt." };
         renderStudentReports();
@@ -12164,6 +12201,25 @@
       const sFilterPendingCount = document.getElementById("sFilterPendingCount");
       const sFilterProcessingCount = document.getElementById("sFilterProcessingCount");
       const sFilterCompletedCount = document.getElementById("sFilterCompletedCount");
+
+      // Preserve unsaved student repair-feedback drafts and active focus before DOM re-render.
+      if (!state.feedbackDrafts) state.feedbackDrafts = {};
+      let activeFeedbackFocus = null;
+      if (container) {
+        container.querySelectorAll('textarea[id^="feedback-"]').forEach(el => {
+          const key = el.id.replace("feedback-", "");
+          if (el.value || Object.prototype.hasOwnProperty.call(state.feedbackDrafts, key)) {
+            state.feedbackDrafts[key] = el.value;
+          }
+          if (document.activeElement === el) {
+            activeFeedbackFocus = {
+              id: el.id,
+              selectionStart: el.selectionStart,
+              selectionEnd: el.selectionEnd
+            };
+          }
+        });
+      }
 
       // Sync student name & room in desktop header
       const deskName = document.getElementById("sDeskStudentName");
@@ -12297,7 +12353,7 @@
               <div style="margin-top:12px;padding:12px;border-radius:10px;background:#FFFBEB;border:1px solid #FDE68A;">
                 <strong>Phiếu đã sửa xong.</strong>
                 <div style="font-size:12px;color:#92400E;margin:4px 0 10px;">Vui lòng nghiệm thu trong 48 giờ; nếu chưa đạt, mô tả ngắn vấn đề.</div>
-                <textarea id="feedback-${t.backendId}" maxlength="500" placeholder="Phản hồi khi sửa chưa đạt (bắt buộc nếu chọn chưa đạt)" style="width:100%;min-height:56px;border:1px solid #CBD5E1;border-radius:8px;padding:8px;"></textarea>
+                <textarea id="feedback-${t.backendId}" maxlength="500" oninput="saveStudentFeedbackDraft(${t.backendId}, this.value)" placeholder="Phản hồi khi sửa chưa đạt (bắt buộc nếu chọn chưa đạt)" style="width:100%;min-height:56px;border:1px solid #CBD5E1;border-radius:8px;padding:8px;"></textarea>
                 <div style="display:flex;gap:8px;margin-top:8px;">
                   <button type="button" class="btn-k-action" onclick="submitRepairFeedback(${t.backendId}, true)">✓ Nghiệm thu đạt</button>
                   <button type="button" class="btn-k-action" onclick="submitRepairFeedback(${t.backendId}, false)">↻ Báo chưa đạt</button>
@@ -12333,6 +12389,24 @@
       });
 
       container.innerHTML = html;
+      // Restore unsaved student repair-feedback drafts and cursor focus seamlessly.
+      container.querySelectorAll('textarea[id^="feedback-"]').forEach(el => {
+        const key = el.id.replace("feedback-", "");
+        if (state.feedbackDrafts && typeof state.feedbackDrafts[key] === "string") {
+          el.value = state.feedbackDrafts[key];
+        }
+      });
+      if (activeFeedbackFocus) {
+        const restoredEl = document.getElementById(activeFeedbackFocus.id);
+        if (restoredEl) {
+          restoredEl.focus({ preventScroll: true });
+          if (typeof activeFeedbackFocus.selectionStart === "number" && typeof activeFeedbackFocus.selectionEnd === "number") {
+            try {
+              restoredEl.setSelectionRange(activeFeedbackFocus.selectionStart, activeFeedbackFocus.selectionEnd);
+            } catch (_) {}
+          }
+        }
+      }
       container.querySelectorAll("[data-student-photos-ticket]").forEach(photoContainer => {
         const ticketId = photoContainer.getAttribute("data-student-photos-ticket");
         const ticket = studentTickets.find(item => item.id === ticketId);
@@ -12917,7 +12991,27 @@
         || (state.history && Array.isArray(state.history.tickets) ? state.history.tickets.find(t => t.id === ticketId) : null);
     }
 
-    function openIncidentDrawer(ticketId) {
+    function hasUnsavedWardenDrawerEdits(ticketId) {
+      const snap = state.drawerFormSnapshot;
+      if (!snap || snap.ticketId !== ticketId) return false;
+      const replyEl = document.getElementById("drawerReplyNote");
+      const contractorEl = document.getElementById("drawerContractorName");
+      const scheduledEl = document.getElementById("drawerScheduledDate");
+      const active = document.activeElement;
+      if (active && (active === replyEl || active === contractorEl || active === scheduledEl)) {
+        return true;
+      }
+      if (replyEl && replyEl.value !== snap.replyNote) return true;
+      if (contractorEl && contractorEl.value !== snap.contractorName) return true;
+      if (scheduledEl && scheduledEl.value !== snap.scheduledDate) return true;
+      return false;
+    }
+
+    function openIncidentDrawer(ticketId, options = {}) {
+      const isSameOpenDrawer = Boolean(options.preserveFormInputs)
+        && state.activeDrawerTicketId === ticketId
+        && document.getElementById("drawerOverlay")?.classList.contains("active");
+
       state.activeDrawerTicketId = ticketId;
       const ticket = findTicketById(ticketId);
       if (!ticket) return;
@@ -12945,19 +13039,33 @@
       document.getElementById("drawerCategory").innerHTML = renderCategoryTagHtml(ticket.category);
       document.getElementById("drawerDesc").textContent = ticket.description || "Không có mô tả chi tiết.";
       document.getElementById("drawerTimeSlot").textContent = ticket.timeSlot;
-      document.getElementById("drawerReplyNote").value = ticket.replyNote || "";
-      document.getElementById("drawerContractorName").value = ticket.contractorName || "";
+
       const readOnly = ticket.status !== "pending" && ticket.status !== "processing";
-      document.getElementById("drawerReplyNote").disabled = readOnly;
-      document.getElementById("drawerContractorName").disabled = readOnly;
+      const keepUserEdits = isSameOpenDrawer && !readOnly && hasUnsavedWardenDrawerEdits(ticketId);
+
+      const replyEl = document.getElementById("drawerReplyNote");
+      const contractorEl = document.getElementById("drawerContractorName");
       const scheduledInput = document.getElementById("drawerScheduledDate");
-      if (scheduledInput) {
-        const scheduled = ticket.scheduledDate ? new Date(ticket.scheduledDate) : null;
-        scheduledInput.value = scheduled && !Number.isNaN(scheduled.getTime())
-          ? new Date(scheduled.getTime() - scheduled.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-          : "";
-        scheduledInput.disabled = readOnly;
+      const scheduled = ticket.scheduledDate ? new Date(ticket.scheduledDate) : null;
+      const formattedScheduled = scheduled && !Number.isNaN(scheduled.getTime())
+        ? new Date(scheduled.getTime() - scheduled.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+        : "";
+
+      if (!keepUserEdits) {
+        if (replyEl) replyEl.value = ticket.replyNote || "";
+        if (contractorEl) contractorEl.value = ticket.contractorName || "";
+        if (scheduledInput) scheduledInput.value = formattedScheduled;
+        state.drawerFormSnapshot = {
+          ticketId: ticket.id,
+          replyNote: ticket.replyNote || "",
+          contractorName: ticket.contractorName || "",
+          scheduledDate: formattedScheduled
+        };
       }
+
+      if (replyEl) replyEl.disabled = readOnly;
+      if (contractorEl) contractorEl.disabled = readOnly;
+      if (scheduledInput) scheduledInput.disabled = readOnly;
 
       // Duplicate alert
       document.getElementById("drawerDuplicateAlert").style.display = ticket.isDuplicate ? "flex" : "none";
@@ -12972,19 +13080,26 @@
       document.getElementById("prioRadioHigh").checked = ticket.priority === "high";
       document.getElementById("prioRadioNormal").checked = ticket.priority === "normal";
 
-      // Attachments (photos + optional short video)
+      // Attachments (photos + optional short video) — skip re-rendering identical gallery on silent refresh
       const photosBox = document.getElementById("drawerPhotosContainer");
-      renderAuthenticatedPhotoGallery(photosBox, getTicketAttachments(ticket), {
-        compact: false,
-        showEmptyState: true,
-        ticketLabel: `#${ticket.id}`
-      });
+      const attachments = getTicketAttachments(ticket);
+      const attachmentSignature = attachments.map(a => `${a.fileUrl}|${a.mediaType}`).join(",");
+      if (!isSameOpenDrawer || photosBox.dataset.attachmentSignature !== attachmentSignature) {
+        photosBox.dataset.attachmentSignature = attachmentSignature;
+        renderAuthenticatedPhotoGallery(photosBox, attachments, {
+          compact: false,
+          showEmptyState: true,
+          ticketLabel: `#${ticket.id}`
+        });
+      }
 
       // Action Buttons
       renderDrawerActionButtons(ticket);
 
-      document.getElementById("drawerOverlay").classList.add("active");
-      playBeep(480, 'sine', 0.05);
+      if (!isSameOpenDrawer) {
+        document.getElementById("drawerOverlay").classList.add("active");
+        playBeep(480, 'sine', 0.05);
+      }
     }
 
     function isVideoAttachmentItem(item) {
@@ -13338,11 +13453,13 @@
     function closeDrawer() {
       closePhotoLightbox();
       state.activeDrawerTicketId = null;
+      state.drawerFormSnapshot = null;
       const drawerOverlay = document.getElementById("drawerOverlay");
       if (drawerOverlay) drawerOverlay.classList.remove("active");
       const photosBox = document.getElementById("drawerPhotosContainer");
       if (photosBox) {
         photosBox.dataset.renderToken = String(++photoGalleryRenderSeq);
+        photosBox.dataset.attachmentSignature = "";
         photosBox.innerHTML = "";
       }
     }
