@@ -2398,12 +2398,15 @@
     /* Toast Notification System */
     .toast-container {
       position: fixed;
-      bottom: 24px;
-      right: 24px;
-      z-index: 9999;
+      top: 20px;
+      right: 20px;
+      bottom: auto;
+      z-index: 10200;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      pointer-events: none;
+      max-width: min(420px, calc(100vw - 32px));
     }
 
     .toast {
@@ -2419,6 +2422,7 @@
       gap: 10px;
       animation: slideInToast 0.25s ease-out;
       border-left: 4px solid var(--color-primary-blue);
+      pointer-events: none;
     }
     .toast.success {
       border-left-color: var(--color-normal-green);
@@ -4940,9 +4944,9 @@
             </div>
           </div>
 
-          <!-- TAP 1: CATEGORY SELECTION -->
+          <!-- CATEGORY SELECTION -->
           <div class="section-label">
-            <span>[Tap 1] Chọn loại sự cố (*)</span>
+            <span>Chọn loại sự cố (*)</span>
             <span class="tap-indicator">Bắt buộc</span>
           </div>
 
@@ -11358,7 +11362,7 @@
           html += `
             <div class="photo-slot" id="photoSlot${idx + 1}" title="${escapeHtml(file.name)}">
               <video src="${previewUrl}" class="photo-thumb" muted playsinline preload="metadata"></video>
-              <span class="photo-slot-video-badge">▶ VIDEO${sizeLabel ? ` · ${sizeLabel}` : ""}</span>
+              <span class="photo-slot-video-badge">▶ ${sizeLabel || "VIDEO"}</span>
               <button type="button" class="photo-del-btn" onclick="removePhotoSlot(${idx + 1})">✕</button>
             </div>
           `;
@@ -11523,12 +11527,12 @@
             await clearIncidentDraft();
             renderPhotoSlots();
 
-            submitBtn.innerHTML = `<span>🚀 [Tap 3] GỬI BÁO CÁO NGAY</span>`;
+            submitBtn.textContent = "Gửi báo cáo sự cố";
             submitBtn.style.opacity = "1";
             submitBtn.disabled = false;
 
             playSuccessChime();
-            showToast(`[Live API + SignalR] Đã gửi báo cáo #${createdTicket.id} thành công!`, "success");
+            showToast(`Đã gửi báo cáo sự cố thành công!`, "success");
             switchMobileTab("my_reports");
 
             if (createdTicket.priority === "critical" || createdTicket.isEmergency) {
@@ -11539,7 +11543,7 @@
         } catch (apiErr) {
           console.warn("[DormFix API] Create incident API error:", apiErr.message);
           await persistIncidentDraft();
-          submitBtn.innerHTML = `<span>🚀 GỬI BÁO CÁO NGAY</span>`;
+          submitBtn.textContent = "Gửi báo cáo sự cố";
           submitBtn.style.opacity = "1";
           submitBtn.disabled = false;
           showToast(`Chưa gửi được phiếu. Bản nháp đã lưu để thử lại: ${apiErr.message}`, "error");
@@ -11548,7 +11552,7 @@
       }
 
       showToast("Backend chưa kết nối. Báo cáo chưa được gửi.", "error");
-      submitBtn.innerHTML = `<span>🚀 GỬI BÁO CÁO NGAY</span>`;
+      submitBtn.textContent = "Gửi báo cáo sự cố";
       submitBtn.style.opacity = "1";
       submitBtn.disabled = false;
     }
@@ -11625,7 +11629,7 @@
       if (window.DormFixApiClient && DormFixApiClient.isLive) {
         try {
           const authData = await DormFixApiClient.login(username, password);
-          if (btn) btn.textContent = "🚀 ĐĂNG NHẬP VÀO HỆ THỐNG";
+          if (btn) btn.textContent = "Đăng nhập";
           const userSession = createLiveUserSession(authData, authData.token);
 
           if (userSession.mustChangePassword) {
@@ -11635,32 +11639,32 @@
 
           applyAuthenticatedUser(userSession);
           playSuccessChime();
-          showToast(`[Live API] Đăng nhập thành công! Chào ${userSession.name}`, "success");
+          showToast(`Đăng nhập thành công! Chào ${userSession.name}`, "success");
           return;
         } catch (apiErr) {
-          if (btn) btn.textContent = "🚀 ĐĂNG NHẬP VÀO HỆ THỐNG";
+          if (btn) btn.textContent = "Đăng nhập";
           showToast(apiErr.message || "MSSV hoặc mật khẩu không chính xác.", "error");
           return;
         }
       }
 
       if (!window.DormFixApiClient || !DormFixApiClient.isLive) {
-        if (btn) btn.textContent = "🚀 ĐĂNG NHẬP VÀO HỆ THỐNG";
-        showToast("Không thể xác thực lúc này. Vui lòng kiểm tra kết nối Backend rồi thử lại.", "error");
+        if (btn) btn.textContent = "Đăng nhập";
+        showToast("Không thể xác thực lúc này. Vui lòng kiểm tra kết nối máy chủ rồi thử lại.", "error");
         return;
       }
 
     }
 
     const MICROSOFT_SSO_ERROR_MESSAGES = {
-      not_configured: "Đăng nhập Microsoft chưa được cấu hình ClientSecret trên máy chủ.",
+      not_configured: "Tính năng đăng nhập Microsoft hiện chưa được kích hoạt. Vui lòng đăng nhập bằng MSSV và mật khẩu.",
       cancelled: "Bạn đã hủy đăng nhập bằng tài khoản Microsoft.",
       admin_approval_required: "Ứng dụng cần quản trị viên CNTT trường phê duyệt quyền truy cập Microsoft.",
       invalid_state: "Phiên đăng nhập Microsoft đã hết hạn hoặc không hợp lệ. Vui lòng thử lại.",
       invalid_domain: "Email Microsoft không thuộc tên miền được phép của trường.",
       invalid_tenant: "Tài khoản Microsoft không thuộc hệ thống của trường.",
       missing_email: "Tài khoản Microsoft không cung cấp địa chỉ email hợp lệ.",
-      token_exchange_failed: "Không thể xác thực mã đăng nhập với Microsoft. Kiểm tra lại Client Secret và Redirect URI.",
+      token_exchange_failed: "Không thể xác thực mã đăng nhập với Microsoft. Vui lòng thử lại hoặc đăng nhập bằng MSSV.",
       invalid_token: "Token xác thực từ Microsoft không hợp lệ hoặc đã hết hạn.",
       not_resident: "Email Microsoft này chưa có trong danh sách sinh viên nội trú KTX.",
       inactive_account: "Tài khoản KTX của bạn hiện không còn hoạt động hoặc đã check-out.",
@@ -11680,7 +11684,7 @@
       if (hint) {
         hint.textContent = config && config.enabled
           ? `Dành cho sinh viên nội trú có email Microsoft của trường (@${domain})`
-          : `Sẵn sàng kết nối Microsoft (@${domain}) — cần cấu hình MicrosoftAuth:ClientSecret trên máy chủ`;
+          : `Đăng nhập Microsoft (@${domain}) đang chờ kích hoạt — vui lòng đăng nhập bằng MSSV và mật khẩu`;
       }
 
       const safeFormUrl = sanitizeExternalHttpUrl(config && config.verificationFormUrl);
@@ -12231,8 +12235,9 @@
       const allStudentTickets = getStudentFilteredTickets();
       const pendingCount = allStudentTickets.filter(t => t.status === "pending").length;
       const processingCount = allStudentTickets.filter(t => t.status === "processing").length;
+      const awaitingAcceptanceCount = allStudentTickets.filter(t => t.status === "completed").length;
       const completedCount = allStudentTickets.filter(t => t.status === "completed" || t.status === "closed" || t.status === "rejected").length;
-      const activeCount = pendingCount + processingCount;
+      const activeCount = pendingCount + processingCount + awaitingAcceptanceCount;
 
       if (activeCountSpan) activeCountSpan.textContent = activeCount;
       if (deskCountBadge) deskCountBadge.textContent = activeCount;
@@ -12284,9 +12289,9 @@
         if (isProcessing) progressWidth = "60%";
         if (isCompleted || isClosed || isRejected) progressWidth = "100%";
 
-        let priorityPill = `<span class="priority-pill priority-normal">🟢 Bình thường</span>`;
-        if (t.priority === "critical") priorityPill = `<span class="priority-pill priority-critical"><span class="pulse-dot"></span> 🔴 Nguy hiểm</span>`;
-        if (t.priority === "high") priorityPill = `<span class="priority-pill priority-high">🟠 Ưu tiên</span>`;
+        let priorityPill = `<span class="priority-pill priority-normal">Bình thường</span>`;
+        if (t.priority === "critical") priorityPill = `<span class="priority-pill priority-critical"><span class="pulse-dot"></span> Nguy hiểm</span>`;
+        if (t.priority === "high") priorityPill = `<span class="priority-pill priority-high">Ưu tiên</span>`;
 
         html += `
           <div class="card" style="border-left: 4px solid ${t.priority === 'critical' ? '#DC2626' : (t.priority === 'high' ? '#F59E0B' : '#10B981')};">
@@ -12354,9 +12359,9 @@
                 <strong>Phiếu đã sửa xong.</strong>
                 <div style="font-size:12px;color:#92400E;margin:4px 0 10px;">Vui lòng nghiệm thu trong 48 giờ; nếu chưa đạt, mô tả ngắn vấn đề.</div>
                 <textarea id="feedback-${t.backendId}" maxlength="500" oninput="saveStudentFeedbackDraft(${t.backendId}, this.value)" placeholder="Phản hồi khi sửa chưa đạt (bắt buộc nếu chọn chưa đạt)" style="width:100%;min-height:56px;border:1px solid #CBD5E1;border-radius:8px;padding:8px;"></textarea>
-                <div style="display:flex;gap:8px;margin-top:8px;">
-                  <button type="button" class="btn-k-action" onclick="submitRepairFeedback(${t.backendId}, true)">✓ Nghiệm thu đạt</button>
-                  <button type="button" class="btn-k-action" onclick="submitRepairFeedback(${t.backendId}, false)">↻ Báo chưa đạt</button>
+                <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                  <button type="button" class="btn-k-action" style="min-height:42px;padding:8px 14px;font-size:13px;font-weight:700;flex:1 1 140px;background:var(--df-jade,#0E8A5F);color:#FFFFFF;border-color:var(--df-jade,#0E8A5F);" onclick="submitRepairFeedback(${t.backendId}, true)">✓ Nghiệm thu đạt</button>
+                  <button type="button" class="btn-k-action" style="min-height:42px;padding:8px 14px;font-size:13px;font-weight:700;flex:1 1 140px;" onclick="submitRepairFeedback(${t.backendId}, false)">↻ Báo chưa đạt</button>
                 </div>
               </div>
             ` : (isClosed ? `<p style="margin-top:10px;color:#047857;font-weight:700;">Phiếu đã đóng.</p>` : '')}
@@ -13018,7 +13023,13 @@
 
       const roomHeadline = document.getElementById("drawerRoomHeadline");
       if (roomHeadline) roomHeadline.textContent = `Tòa ${ticket.building} · ${ticket.room}`;
-      document.getElementById("drawerTicketCode").textContent = `#${ticket.id}`;
+      const ticketCodeEl = document.getElementById("drawerTicketCode");
+      if (ticketCodeEl) {
+        const rawCode = String(ticket.id || "");
+        const shortMatch = rawCode.match(/^(TK-\d{8}-[^-]+)-([0-9a-f]{6})[0-9a-f]{26}$/i);
+        ticketCodeEl.textContent = shortMatch ? `#${shortMatch[1]}-${shortMatch[2].toUpperCase()}` : `#${rawCode}`;
+        ticketCodeEl.title = `#${rawCode}`;
+      }
       document.getElementById("drawerStudentName").textContent = ticket.studentName || "Sinh viên KTX";
       document.getElementById("drawerStudentMssv").textContent = ticket.studentMssv || "—";
       document.getElementById("drawerStudentRoom").textContent = `Tòa ${ticket.building} - ${ticket.room}`;
@@ -16641,7 +16652,16 @@
       if (ticketsVal) {
         const allTickets = typeof getStudentFilteredTickets === "function" ? getStudentFilteredTickets() : [];
         const openCount = allTickets.filter(t => t.status === "pending" || t.status === "processing").length;
-        ticketsVal.textContent = openCount > 0 ? `${openCount} phiếu đang xử lý` : "Không có phiếu tồn đọng";
+        const awaitingCount = allTickets.filter(t => t.status === "completed").length;
+        if (openCount > 0 && awaitingCount > 0) {
+          ticketsVal.textContent = `${openCount} đang xử lý · ${awaitingCount} chờ nghiệm thu`;
+        } else if (awaitingCount > 0) {
+          ticketsVal.textContent = `${awaitingCount} phiếu chờ nghiệm thu`;
+        } else if (openCount > 0) {
+          ticketsVal.textContent = `${openCount} phiếu đang xử lý`;
+        } else {
+          ticketsVal.textContent = "Không có phiếu tồn đọng";
+        }
         if (ticketsSub) {
           ticketsSub.textContent = allTickets.length > 0
             ? `Tổng cộng ${allTickets.length} phiếu đã gửi · Bấm để xem chi tiết`
