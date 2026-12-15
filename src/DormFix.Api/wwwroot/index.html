@@ -2,7 +2,7 @@
 <html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0066CC">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,6 +12,21 @@
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <title>Dorm Manager | Hệ thống quản lý ký túc xá</title>
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem("dormfix_theme");
+        if (savedTheme === "dark" || savedTheme === "light") {
+          document.documentElement.setAttribute("data-theme", savedTheme);
+        }
+        var hasToken = Boolean(localStorage.getItem("dormfix_jwt_token"));
+        var hasSsoCode = /(?:^|[#&])sso_code=/.test(window.location.hash || "");
+        if (hasToken || hasSsoCode) {
+          document.documentElement.classList.add("df-auth-booting");
+        }
+      } catch (_) {}
+    })();
+  </script>
   <script src="/mobile-config.js"></script>
   <!-- Microsoft SignalR JavaScript Client (Bundled Locally for Offline/Mobile Reliability) -->
   <script src="/lib/signalr.min.js"></script>
@@ -88,6 +103,68 @@
       display: flex;
       flex-direction: column;
       overflow-x: hidden;
+    }
+
+    /* Prevent Login Screen Flash While Restoring an Existing Session */
+    #dfSessionSplash {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 11000;
+      align-items: center;
+      justify-content: center;
+      background: var(--df-bg, #EDF2F8);
+      color: var(--df-ink, #0E1A2B);
+      padding: 24px;
+    }
+    html[data-theme="dark"] #dfSessionSplash {
+      background: #08101C;
+      color: #F0F5FC;
+    }
+    html.df-auth-booting #dfSessionSplash {
+      display: flex;
+    }
+    html.df-auth-booting #protoStage {
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+    .df-session-splash-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+    .df-session-splash-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #0066CC;
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 24px rgba(0, 102, 204, 0.25);
+    }
+    .df-session-splash-spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(0, 102, 204, 0.2);
+      border-top-color: #0066CC;
+      animation: dfSplashSpin 0.75s linear infinite;
+    }
+    html[data-theme="dark"] .df-session-splash-spinner {
+      border-color: rgba(10, 132, 255, 0.25);
+      border-top-color: #0A84FF;
+    }
+    .df-session-splash-text {
+      font-size: 13.5px;
+      font-weight: 600;
+      opacity: 0.78;
+    }
+    @keyframes dfSplashSpin {
+      to { transform: rotate(360deg); }
     }
 
     /* Responsive application controls */
@@ -4452,9 +4529,20 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/dormfix-theme.css?v=20261215-1">
+  <link rel="stylesheet" href="/dormfix-theme.css?v=20261215-2">
 </head>
 <body>
+
+  <!-- Session Restore Splash (Shown ONLY when a saved JWT or SSO code is being restored) -->
+  <div id="dfSessionSplash" role="status" aria-live="polite" aria-label="Đang khôi phục phiên đăng nhập">
+    <div class="df-session-splash-card">
+      <div class="df-session-splash-logo" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01"/><path d="M9 13h.01"/><path d="M9 17h.01"/></svg>
+      </div>
+      <div class="df-session-splash-spinner" aria-hidden="true"></div>
+      <div class="df-session-splash-text">Đang khôi phục phiên đăng nhập...</div>
+    </div>
+  </div>
 
   <!-- ==========================================================================
        MAIN WEB APPLICATION (Full Responsive Viewport)
@@ -16385,43 +16473,90 @@
       `;
     }
 
+    function finishAuthBoot() {
+      document.documentElement.classList.remove("df-auth-booting");
+    }
+
     // Initialize application on load
     window.addEventListener("DOMContentLoaded", async () => {
-      initDormFixTheme();
-      initWardenRailState();
-      renderLoginCampusMap();
-      renderPhotoSlots();
-      renderStudentReports();
-      renderWardenDashboard();
+      try {
+        initDormFixTheme();
+        initWardenRailState();
+        renderLoginCampusMap();
+        renderPhotoSlots();
+        renderStudentReports();
+        renderWardenDashboard();
 
-      if (window.DormFixApiClient) {
-        await DormFixApiClient.init();
-        if (DormFixApiClient.isLive) {
-          const ssoConfig = await DormFixApiClient.getMicrosoftSsoConfig();
-          updateMicrosoftSsoUi(ssoConfig);
+        if (window.DormFixApiClient) {
+          const hasHashSso = /(?:^|[#&])(sso_code|sso_error)=/.test(window.location.hash || "");
 
-          const completedMicrosoftSso = await handleMicrosoftSsoCallbackOnLoad();
-          if (completedMicrosoftSso) {
-            return;
+          // Fast path: when a saved JWT exists and this isn't an SSO callback, validate /api/auth/me in parallel
+          // with health/config checks and enter the workspace immediately without waiting for SignalR.
+          if (DormFixApiClient.token && !hasHashSso) {
+            const initPromise = DormFixApiClient.init();
+            const ssoConfigPromise = DormFixApiClient.getMicrosoftSsoConfig()
+              .then((cfg) => updateMicrosoftSsoUi(cfg))
+              .catch(() => {});
+
+            const profile = await DormFixApiClient.getCurrentUser();
+            if (profile) {
+              DormFixApiClient.isLive = true;
+              applyAuthenticatedUser(createLiveUserSession(profile, DormFixApiClient.token));
+              finishAuthBoot();
+              void initPromise;
+              void ssoConfigPromise;
+              void DormFixApiClient.connectSignalR();
+              void DormFixApiClient.syncIncidentsFromBackend();
+              return;
+            }
+
+            await initPromise;
+            if (DormFixApiClient.isLive && DormFixApiClient.token) {
+              const retriedProfile = await DormFixApiClient.getCurrentUser();
+              if (retriedProfile) {
+                applyAuthenticatedUser(createLiveUserSession(retriedProfile, DormFixApiClient.token));
+                finishAuthBoot();
+                void ssoConfigPromise;
+                void DormFixApiClient.connectSignalR();
+                void DormFixApiClient.syncIncidentsFromBackend();
+                return;
+              }
+              DormFixApiClient.clearAuthentication();
+            }
+            await ssoConfigPromise;
+          } else {
+            await DormFixApiClient.init();
+            if (DormFixApiClient.isLive) {
+              const ssoConfig = await DormFixApiClient.getMicrosoftSsoConfig();
+              updateMicrosoftSsoUi(ssoConfig);
+
+              const completedMicrosoftSso = await handleMicrosoftSsoCallbackOnLoad();
+              if (completedMicrosoftSso) {
+                return;
+              }
+            }
+
+            // A saved live session is restored only after the API validates its JWT and reloads its profile.
+            if (DormFixApiClient.token) {
+              const profile = DormFixApiClient.isLive ? await DormFixApiClient.getCurrentUser() : null;
+              if (profile) {
+                applyAuthenticatedUser(createLiveUserSession(profile, DormFixApiClient.token));
+                finishAuthBoot();
+                void DormFixApiClient.connectSignalR();
+                void DormFixApiClient.syncIncidentsFromBackend();
+                return;
+              }
+              DormFixApiClient.clearAuthentication();
+            }
           }
         }
 
-        // A saved live session is restored only after the API validates its JWT and reloads its profile.
-        if (DormFixApiClient.token) {
-          const profile = DormFixApiClient.isLive ? await DormFixApiClient.getCurrentUser() : null;
-          if (profile) {
-            await DormFixApiClient.connectSignalR();
-            await DormFixApiClient.syncIncidentsFromBackend();
-            applyAuthenticatedUser(createLiveUserSession(profile, DormFixApiClient.token));
-            return;
-          }
-          DormFixApiClient.clearAuthentication();
-        }
+        localStorage.removeItem("dormfix_current_user");
+        localStorage.removeItem("dormfix_api_mode");
+        localStorage.removeItem("dormfix_api_base_url");
+      } finally {
+        finishAuthBoot();
       }
-
-      localStorage.removeItem("dormfix_current_user");
-      localStorage.removeItem("dormfix_api_mode");
-      localStorage.removeItem("dormfix_api_base_url");
     });
   </script>
 </body>

@@ -148,6 +148,13 @@ html {
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+*,
+*::before,
+*::after {
+  touch-action: manipulation;
 }
 
 body {
