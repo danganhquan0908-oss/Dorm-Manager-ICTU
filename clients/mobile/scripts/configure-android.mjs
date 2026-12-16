@@ -46,16 +46,16 @@ if (!manifest.includes('android:scheme="dormfix"')) {
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
-// 2. Patch Android brand colors (DormFix Cobalt #0066CC)
+// 2. Patch Android brand colors (Dorm Manager Sovereign Navy #162C63)
 const valuesDir = path.join(androidResDir, 'values');
 fs.mkdirSync(valuesDir, { recursive: true });
 const colorsPath = path.join(valuesDir, 'colors.xml');
 const colorsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#0066CC</color>
-    <color name="colorPrimaryDark">#004C9E</color>
-    <color name="colorAccent">#0A84FF</color>
-    <color name="ic_launcher_background">#0066CC</color>
+    <color name="colorPrimary">#162C63</color>
+    <color name="colorPrimaryDark">#0F1E46</color>
+    <color name="colorAccent">#2A5BD7</color>
+    <color name="ic_launcher_background">#162C63</color>
 </resources>
 `;
 fs.writeFileSync(colorsPath, colorsXml, 'utf8');

@@ -1,41 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DormFix KTX">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0A84FF"/>
-      <stop offset="100%" stop-color="#004C9E"/>
-    </linearGradient>
-    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFF2B2"/>
-      <stop offset="100%" stop-color="#F59E0B"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g stroke="rgba(255,255,255,0.14)" stroke-width="2">
-    <line x1="0" y1="128" x2="512" y2="128"/>
-    <line x1="0" y1="256" x2="512" y2="256"/>
-    <line x1="0" y1="384" x2="512" y2="384"/>
-    <line x1="128" y1="0" x2="128" y2="512"/>
-    <line x1="256" y1="0" x2="256" y2="512"/>
-    <line x1="384" y1="0" x2="384" y2="512"/>
-  </g>
-  <!-- Dormitory Building Silhouette -->
-  <rect x="116" y="124" width="184" height="276" rx="22" fill="#FFFFFF"/>
-  <rect x="300" y="206" width="96" height="194" rx="18" fill="rgba(255,255,255,0.86)"/>
-  <!-- Windows Grid -->
-  <g fill="#0066CC">
-    <rect x="148" y="160" width="38" height="36" rx="7"/>
-    <rect x="206" y="160" width="38" height="36" rx="7"/>
-    <rect x="148" y="218" width="38" height="36" rx="7"/>
-    <rect x="206" y="218" width="38" height="36" rx="7"/>
-    <rect x="148" y="276" width="38" height="36" rx="7"/>
-    <rect x="206" y="276" width="38" height="36" rx="7"/>
-    <rect x="326" y="238" width="44" height="34" rx="7"/>
-    <rect x="326" y="294" width="44" height="34" rx="7"/>
-  </g>
-  <!-- Door -->
-  <rect x="176" y="340" width="64" height="60" rx="10" fill="#004C9E"/>
-  <!-- Accent Utility / Quick-Fix Badge -->
-  <circle cx="372" cy="144" r="62" fill="#0E1A2B" fill-opacity="0.24"/>
-  <circle cx="372" cy="138" r="56" fill="#FFFFFF"/>
-  <path d="M380 96 340 144h28l-6 36 40-48h-28l6-36z" fill="url(#bolt)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Dorm Manager">
+  <rect width="512" height="512" rx="116" fill="#162C63"/>
+  <!-- Architectural Portico Arch (Atrium Grid 68x68, Wall 16, Vault Arc R28) -->
+  <path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/>
+  <!-- Upper Lit Story (Amber) -->
+  <path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/>
+  <!-- Lower Court Core (Ice Blue) -->
+  <rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/>
 </svg>

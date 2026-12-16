@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0066CC">
+  <meta name="theme-color" content="#162C63">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="DormFix KTX">
+  <meta name="apple-mobile-web-app-title" content="Dorm Manager">
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20261216">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=20261216">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=20261216">
   <title>Dorm Manager | Hệ thống quản lý ký túc xá</title>
   <script>
     (function () {
@@ -136,15 +137,16 @@
       text-align: center;
     }
     .df-session-splash-logo {
-      width: 48px;
-      height: 48px;
+      width: 56px;
+      height: 56px;
       border-radius: 14px;
-      background: #0066CC;
+      background: #162C63;
       color: #FFFFFF;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 8px 24px rgba(0, 102, 204, 0.25);
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(22, 44, 99, 0.28);
     }
     .df-session-splash-spinner {
       width: 24px;
@@ -4611,7 +4613,7 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="/dormfix-theme.css?v=20261215-2">
+  <link rel="stylesheet" href="/dormfix-theme.css?v=20261216-1">
 </head>
 <body>
 
@@ -4619,7 +4621,7 @@
   <div id="dfSessionSplash" role="status" aria-live="polite" aria-label="Đang khôi phục phiên đăng nhập">
     <div class="df-session-splash-card">
       <div class="df-session-splash-logo" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01"/><path d="M9 13h.01"/><path d="M9 17h.01"/></svg>
+        <svg width="100%" height="100%" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#162C63"/><path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/><path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/><rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/></svg>
       </div>
       <div class="df-session-splash-spinner" aria-hidden="true"></div>
       <div class="df-session-splash-text">Đang khôi phục phiên đăng nhập...</div>
@@ -4642,7 +4644,7 @@
         <header class="s-desktop-header" id="studentDesktopHeader">
           <div class="s-nav-brand" onclick="switchMobileTab('home')" style="cursor:pointer;" title="Về Trang chủ Sinh viên">
             <div class="s-brand-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+              <svg width="100%" height="100%" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#162C63"/><path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/><path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/><rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/></svg>
             </div>
             <div class="s-brand-title" style="white-space:nowrap;">Dorm Manager Sinh viên</div>
           </div>
@@ -4700,8 +4702,8 @@
         <!-- Sticky Mobile Header with Pulsing Internal SOS & In-App Logout Button -->
         <header class="m-header" id="mobileHeader">
           <div class="m-brand" onclick="switchMobileTab('home')" style="display:flex;align-items:center;gap:8px;cursor:pointer;" title="Về Trang chủ">
-            <span style="width:28px;height:28px;border-radius:8px;background:var(--df-cobalt);color:#fff;display:inline-flex;align-items:center;justify-content:center;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+            <span style="width:30px;height:30px;border-radius:8px;background:#162C63;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">
+              <svg width="100%" height="100%" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#162C63"/><path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/><path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/><rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/></svg>
             </span>
             <span>Dorm Manager</span>
           </div>
@@ -4726,7 +4728,7 @@
               <div class="df-login-logo-row">
                 <div class="df-brand-left">
                   <div class="df-brand-mark" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01"/><path d="M9 13h.01"/><path d="M9 17h.01"/></svg>
+                    <svg width="100%" height="100%" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#162C63"/><path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/><path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/><rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/></svg>
                   </div>
                   <span class="df-login-logo-name">Dorm Manager</span>
                 </div>
@@ -5261,8 +5263,8 @@
       <aside class="df-warden-rail" aria-label="Điều hướng Quản sinh">
         <div class="df-rail-head">
           <div class="df-brand-left" style="padding:0;min-width:0;">
-            <div class="df-brand-mark" style="width:34px;height:34px;border-radius:10px;flex-shrink:0;" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+            <div class="df-brand-mark" style="width:36px;height:36px;border-radius:10px;flex-shrink:0;" aria-hidden="true">
+              <svg width="100%" height="100%" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#162C63"/><path fill="#F6F5F1" d="M128 108 H274 C346 108 404 166 404 238 V384 C404 395 395 404 384 404 H355 C344 404 335 395 335 384 V238 C335 204 308 177 274 177 H193 C184 177 177 184 177 193 V384 C177 395 168 404 157 404 H128 C117 404 108 395 108 384 V128 C108 117 117 108 128 108 Z"/><path fill="#F69648" d="M227 213 H277 C289 213 299 223 299 235 V268 C299 276 293 282 285 282 H227 C219 282 213 276 213 268 V227 C213 219 219 213 227 213 Z"/><rect x="213" y="317" width="86" height="87" rx="14" fill="#B6CEFF"/></svg>
             </div>
             <div class="df-rail-brand-text" style="min-width:0;display:flex;align-items:center;gap:8px;">
               <div style="font-size:15px;font-weight:700;color:var(--df-ink);white-space:nowrap;">Dorm Manager</div>

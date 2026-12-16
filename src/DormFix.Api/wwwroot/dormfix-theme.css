@@ -253,16 +253,18 @@ h1, h2, h3, h4 {
   gap: 11px;
 }
 .df-brand-mark {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 11px;
-  background: var(--df-cobalt);
+  background: #162C63;
   color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(0, 102, 204, 0.22);
+  overflow: hidden;
+  padding: 0;
+  box-shadow: 0 4px 12px rgba(22, 44, 99, 0.24);
 }
 .df-login-logo-name {
   font-family: var(--df-font-display);
@@ -444,9 +446,11 @@ h1, h2, h3, h4 {
   color: var(--df-ink) !important;
 }
 .s-brand-icon {
-  background: var(--df-cobalt) !important;
+  background: #162C63 !important;
   color: #FFFFFF !important;
   border-radius: 10px !important;
+  overflow: hidden !important;
+  padding: 0 !important;
 }
 .s-brand-title,
 .m-brand { color: var(--df-ink) !important; font-family: var(--df-font-display); font-weight: 700 !important; }
