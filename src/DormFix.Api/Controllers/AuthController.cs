@@ -452,7 +452,14 @@ public sealed class AuthController : ControllerBase
 
     private string BuildMicrosoftRedirectUri()
     {
-        var scheme = Request.Scheme;
+        var hostName = Request.Host.Host;
+        var isLoopback = string.Equals(hostName, "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(hostName, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(hostName, "::1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(hostName, "[::1]", StringComparison.OrdinalIgnoreCase);
+        var scheme = !isLoopback && string.Equals(Request.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            ? Uri.UriSchemeHttps
+            : Request.Scheme;
         var host = Request.Host.ToUriComponent();
         var pathBase = Request.PathBase.HasValue ? Request.PathBase.Value : string.Empty;
         return $"{scheme}://{host}{pathBase}{_microsoftSso.CallbackPath}";
